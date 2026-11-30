@@ -1,0 +1,17 @@
+.git
+.github
+.gitignore
+.gitattributes
+.idea
+.vscode
+__pycache__
+*.pyc
+*.swp
+# Development only: never in the production image
+docker-compose.yml
+sql-init
+op.sqlite*
+*.sql
+transferdb.py
+# Downloaded at runtime into a volume
+static/images/arms
