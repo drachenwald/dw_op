@@ -21,6 +21,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 from flask import Flask, flash, g, redirect, render_template, request, Response, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from auth import User, handle_login, handle_logout, login_required
 from urllib.parse import unquote
@@ -35,6 +36,9 @@ def default_config():
 
 
 app = Flask(__name__)
+# Behind the dw-docker nginx proxy: trust its X-Forwarded-Proto, so url_for and
+# request.url use https.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
 app.config.update(default_config())
 app.config.from_pyfile('config.py')
 app.config['USERS'] = { x[0]: User(*x) for x in app.config['USERS'] }

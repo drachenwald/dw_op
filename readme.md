@@ -156,5 +156,20 @@ MariaDB [drachdb]>
 ```
 
 # Production information
+
+Production runs at https://op.drachenwald.org/ on the Drachenwald VPS, from the
+[drachenwald/dw-docker](https://github.com/drachenwald/dw-docker) setup:
+
+- The `Dockerfile` builds the production image (gunicorn serving `viewer:app`). The
+  GitHub Actions workflow publishes it to `ghcr.io/drachenwald/dw_op:main` on every push to
+  `main`. `docker-compose.yml` and `sql-init/` in this repo are for local development only.
+- The database is MariaDB, in its own container (`op-db` in dw-docker).
+- The production `config.py` (database password file, users, Google service account key,
+  crown emails and sheets) is not in this repo or the image. dw-docker mounts it over
+  `/app/config.py`. The `config.py` here is a template with development defaults.
+- `get_armorial.py` runs hourly from cron on the server and fills `static/images/arms`, a
+  volume in production.
+- Records are edited with phpMyAdmin, also run by dw-docker.
+
 the OP uses a google service account to send email & add recommendations to a spreadsheet. The details for this account can be found under the workspace admin accounts on https://console.cloud.google.com/
 https://apps.google.com/supportwidget/articlehome?hl=en&article_url=https%3A%2F%2Fsupport.google.com%2Fa%2Fanswer%2F7378726%3Fhl%3Den&assistant_id=generic-unu&product_context=7378726&product_name=UnuFlow&trigger_context=a

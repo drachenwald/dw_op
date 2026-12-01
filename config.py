@@ -7,7 +7,6 @@ DB_HOST = os.getenv('DW_OP_DB_HOST', 'db')
 
 DISABLE_AUTH = False
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
-DB_PATH = os.path.join(BASE_DIR, 'op.sqlite') # only used in the editor.py
 
 USERS = (
     (
@@ -30,7 +29,7 @@ USERS = (
     )
 )
 
-ARMORIAL_PATH="/home/wiifmqg/dw_op/static/images/arms"
+ARMORIAL_PATH = os.getenv('DW_OP_ARMORIAL_PATH', os.path.join(BASE_DIR, 'static', 'images', 'arms'))
 GOOGLE_CRED = {
   "type": "service_account",
   "project_id": "dw-order-of-precedence",
