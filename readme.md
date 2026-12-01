@@ -161,8 +161,8 @@ Production runs at https://op.drachenwald.org/ on the Drachenwald VPS, from the
 [drachenwald/dw-docker](https://github.com/drachenwald/dw-docker) setup:
 
 - The `Dockerfile` builds the production image (gunicorn serving `viewer:app`). The
-  GitHub Actions workflow publishes it to `ghcr.io/drachenwald/dw_op:master` on every push to
-  `master`. `docker-compose.yml` and `sql-init/` in this repo are for local development only.
+  GitHub Actions workflow publishes it to `ghcr.io/drachenwald/dw_op:main` on every push to
+  `main`. `docker-compose.yml` and `sql-init/` in this repo are for local development only.
 - The database is MariaDB, in its own container (`op-db` in dw-docker).
 - The production `config.py` (database password file, users, Google service account key,
   crown emails and sheets) is not in this repo or the image. dw-docker mounts it over
