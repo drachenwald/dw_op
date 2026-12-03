@@ -842,8 +842,8 @@ Date | Recommender's Real Name | Recommender's SCA Name | Recommender's Email Ad
             service = build('gmail', 'v1', credentials=credentials.with_subject('recommendations@drachenwald.sca.org'))
             message = EmailMessage()
             message.set_content(body)
-            #message['To'] = to
-            message['To'] = [body_vars["your_email"]]
+            message['To'] = to
+            #message['To'] = [body_vars["your_email"]]
             message['Cc'] = [body_vars["your_email"]]
             message['From']= cred_info["client_email"]
             message['Subject'] = 'Recommendation'
