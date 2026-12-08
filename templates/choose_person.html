@@ -11,7 +11,7 @@
 
         {% for i in matches | sort(attribute='2,1') %}
 
-          <a href="{{ url_for('person', surname=i[1], forename=i[2]) }}" class="list-group-item list-group-item-action">
+          <a href="{{ url_for('public.person', surname=i[1], forename=i[2]) }}" class="list-group-item list-group-item-action">
             <div class="w-100">
               {{i[2]}} {{i[1]}}
             </div>
@@ -29,7 +29,7 @@
 
     <div class="text-center w-100">
       <div class="d-grid gap-2 col-10 col-lg-8 mx-auto mt-5 mb-4 shadow">
-        <a class="btn btn-primary shadow" href="{{ url_for('search') }}">Search again</a>
+        <a class="btn btn-primary shadow" href="{{ url_for('public.search') }}">Search again</a>
       </div>
     </div>
 

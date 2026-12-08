@@ -9,8 +9,9 @@ def test_create_app_applies_test_config(app):
     assert app.config['SECRET_KEY'] == 'test'
 
 
-def test_create_app_reads_repo_config_by_default(app):
+def test_create_app_reads_repo_config_by_default():
     # config.py in the repo root supplies the DB settings and users.
+    app = create_app()
     assert app.config['DB_USER']
     assert isinstance(app.config['USERS']['admin'], User)
 
@@ -31,12 +32,14 @@ def test_each_app_gets_its_own_secret_key():
 
 
 @pytest.mark.parametrize('endpoint', [
-    'front', 'privacy', 'persona', 'person', 'awards', 'date', 'award',
-    'crown', 'op', 'reigns', 'armorial', 'search', 'recommend', 'backlog',
-    'login', 'logout', 'api_tables', 'api_table', 'api_table_id',
-    'show_posthorn_editor', 'show_signet_editor', 'static',
+    'public.front', 'public.privacy', 'public.persona', 'public.person',
+    'public.awards', 'public.date', 'public.award', 'public.crown',
+    'public.op', 'public.reigns', 'public.armorial', 'public.search',
+    'recommend.recommend', 'signet.backlog', 'auth.login', 'auth.logout',
+    'editor.api_tables', 'editor.api_table', 'editor.api_table_id',
+    'editor.show_posthorn_editor', 'editor.show_signet_editor', 'static',
 ])
-def test_endpoint_names_unchanged(app, endpoint):
+def test_endpoint_exists(app, endpoint):
     assert endpoint in app.view_functions
 
 
@@ -62,3 +65,14 @@ def test_disable_auth_is_read_at_request_time(app, client, monkeypatch):
     # the catch-all error handler turns that into a 500 page.
     response = client.get('/signet/backlog')
     assert response.status_code == 500
+
+
+def test_urls_unchanged(app):
+    rules = sorted(r.rule for r in app.url_map.iter_rules())
+    assert rules == sorted([
+        '/', '/privacy', '/persona/<name>', '/person/<surname>/<forename>',
+        '/awards', '/date', '/award', '/crown', '/op', '/reigns', '/armorial',
+        '/search', '/recommend', '/signet/backlog', '/login', '/logout',
+        '/api/tables', '/api/<table>', '/api/<table>/<int:id>',
+        '/posthorn/editor', '/signet/editor', '/static/<path:filename>',
+    ])

@@ -1,0 +1,111 @@
+"""Search helpers shared by the public search page and the recommend form."""
+
+import itertools
+import unicodedata
+
+from flask import redirect, render_template, url_for
+
+from dw_op.db import do_query
+
+
+class FormError(Exception):
+  def __init__(self, message):
+    super(FormError, self).__init__()
+    self.message = message
+
+
+def search_modern(c, surname, forename):
+    query = 'SELECT id, surname, forename FROM people WHERE consent in ("seperate pages", "same page")'
+
+    if surname:
+        if forename:
+            query += 'and surname LIKE %s AND forename LIKE %s'
+            params = ('%{}%'.format(surname), '%{}%'.format(forename))
+        else:
+            query += 'and surname LIKE %s'
+            params = ('%{}%'.format(surname),)
+    else:
+        query += 'and forename LIKE %s'
+        params = ('%{}%'.format(forename),)
+
+    query += ' ORDER BY surname, forename'
+
+    matches = do_query(c, query, *params)
+
+    if len(matches) == 1:
+        return redirect(url_for(
+            'public.person',
+            surname=matches[0][1],
+            forename=matches[0][2]
+        ))
+    else:
+        return render_template('choose_person.html', matches=matches)
+
+
+SEARCH_TRANS = str.maketrans({
+    'Æ': 'Ae',
+    'æ': 'ae',
+    'Œ': 'Oe',
+    'œ': 'oe',
+    'đ': 'd',
+    'ø': 'o',
+    'Ø': 'O',
+    'þ': 'th',
+    'Þ': 'Th',
+    'ð': 'dh',
+    'ß': 'ss'
+})
+
+
+def normalize(s):
+    return ''.join(c for c in unicodedata.normalize('NFKD', s) if not unicodedata.combining(c)).translate(SEARCH_TRANS)
+
+
+def match_persona(c, name):
+    sname = normalize(name)
+
+    rows = do_query(c, 'SELECT p2.id, p2.name, p1.person_id, p2.official FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id WHERE p1.search_name LIKE %s ORDER BY p1.person_id, p2.official DESC, p2.name', '%{}%'.format(sname))
+
+    results = [[i[1] for i in gi] for _, gi in itertools.groupby(rows, lambda r: r[2])]
+    # sort name groups by their header name
+    results.sort(key=lambda x: (x[0].casefold(), x[0]))
+
+    return results
+
+def db_search_persona(cursor, name):
+    if(name.isnumeric()):
+        return do_query(cursor,"""SELECT DISTINCT p_full.id, p_full.name, p_full.person_id, alt_names
+FROM personae p
+	LEFT JOIN (SELECT p1.person_id, p1.id, group_concat(p2.name SEPARATOR ', ') AS alt_names, p1.name
+			FROM personae AS p1
+					LEFT JOIN personae AS p2 ON p1.person_id = p2.person_id AND p2.official = 0
+			WHERE p1.official = 1
+			GROUP BY p1.id) AS p_full
+			ON p.person_id = p_full.person_id
+WHERE p.id =%s ORDER BY p_full.name""", name)
+    else:
+        return do_query(cursor,"""SELECT DISTINCT p_full.id, p_full.name, p_full.person_id, alt_names
+FROM personae p
+	LEFT JOIN (SELECT p1.person_id, p1.id, group_concat(p2.name SEPARATOR ', ') AS alt_names, p1.name
+			FROM personae AS p1
+					LEFT JOIN personae AS p2 ON p1.person_id = p2.person_id AND p2.official = 0
+			WHERE p1.official = 1
+			GROUP BY p1.id) AS p_full
+			ON p.person_id = p_full.person_id
+WHERE p.name LIKE %s OR p.search_name LIKE %s ORDER BY p_full.name""", '%{}%'.format(name), '%{}%'.format(name))
+
+def search_persona(c, persona):
+    #matches = match_persona(c, persona)
+    matches = db_search_persona(c, persona)
+    if len(matches) == 1:
+        return redirect(url_for('public.persona', name=matches[0][1]))
+    else:
+        return render_template('choose_persona.html', matches=matches)
+
+def throw_if(*args):
+    if any(args):
+        raise FormError('Choose a single type of search.')
+
+
+def stripped(d, k):
+    return d.get(k, default='').strip() or None

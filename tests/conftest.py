@@ -1,4 +1,5 @@
 import pytest
+import werkzeug.security
 
 from dw_op import create_app
 
@@ -9,9 +10,72 @@ def app():
         'TESTING': True,
         'SECRET_KEY': 'test',
         'DB_HOST': 'no-database-in-unit-tests.invalid',
+        'USERS': (
+            ('signet', werkzeug.security.generate_password_hash('secret'), 'Signet', 'signet@example.org'),
+        ),
     })
 
 
 @pytest.fixture
 def client(app):
     return app.test_client()
+
+
+@pytest.fixture
+def logged_in(client):
+    with client.session_transaction() as session:
+        session['username'] = 'signet'
+    return client
+
+
+class FakeCursor:
+    def __init__(self, db):
+        self.db = db
+        self._rows = []
+
+    def execute(self, query, params=()):
+        self.db.queries.append((query, tuple(params)))
+        self._rows = self.db.rows_for(query)
+
+    def fetchall(self):
+        return list(self._rows)
+
+
+class FakeDB:
+    """Stands in for the MySQL connection.
+
+    db.on('fragment', rows) makes any query containing 'fragment' return
+    rows; the first matching rule wins, and unmatched queries return no
+    rows. Every query run is kept in db.queries as (sql, params).
+    """
+
+    def __init__(self):
+        self.rules = []
+        self.queries = []
+        self.closed = False
+
+    def on(self, fragment, rows):
+        self.rules.append((fragment, rows))
+        return self
+
+    def rows_for(self, query):
+        for fragment, rows in self.rules:
+            if fragment in query:
+                return rows
+        return []
+
+    def params_for(self, fragment):
+        return [params for query, params in self.queries if fragment in query]
+
+    def cursor(self):
+        return FakeCursor(self)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def db(monkeypatch):
+    fake = FakeDB()
+    monkeypatch.setattr('dw_op.db.connect_db', lambda: fake)
+    return fake

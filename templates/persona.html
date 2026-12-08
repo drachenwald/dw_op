@@ -43,7 +43,7 @@
           </p>
         {% endif %}
 
-        <form method="post" action="{{ url_for('recommend') }}">
+        <form method="post" action="{{ url_for('recommend.recommend') }}">
 		<input type="hidden" name="state" value="0"/> 
         <input id="origin" name="origin" type="hidden" value="persona">
 			            <input name="persona" type="hidden" value="{{persona_id}}"/></td>

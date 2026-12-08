@@ -22,7 +22,7 @@
       <tbody>
         {% for i in results -%}
         <tr>
-          <td><a href="{{ url_for('persona', name=i[0]) }}">{{i[0]}}</a></td>
+          <td><a href="{{ url_for('public.persona', name=i[0]) }}">{{i[0]}}</a></td>
           <td>{{i[1]}}</td>
           <td>{{i[2]}}</td>
           <td>{{i[3]}}</td>
@@ -153,7 +153,7 @@
 
     <div class="text-center w-100 mt-4">
       <div class="d-grid gap-2 col-6 col-lg-4 mx-auto mb-5 shadow">
-        <button type="submit" value="Search" class="btn btn-primary shadow" href="{{ url_for('search') }}">Search</button>
+        <button type="submit" value="Search" class="btn btn-primary shadow" href="{{ url_for('public.search') }}">Search</button>
       </div>
     </div>
 

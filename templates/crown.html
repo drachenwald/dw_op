@@ -10,7 +10,7 @@
 
       {% for persona_name, award_name, awarded_on, crowns, event_name in results | reverse -%}
 
-      <a class="list-group-item list-group-item-action" href="{{ url_for('persona', name=persona_name) }}">
+      <a class="list-group-item list-group-item-action" href="{{ url_for('public.persona', name=persona_name) }}">
         <div class="row w-100">
           <div class="col-4 col-lg-3 col-xl-3">{{persona_name}}</div>
           <div class="col-5 col-lg-4 col-xl-3 text-start ps-3">{{award_name}}</div>

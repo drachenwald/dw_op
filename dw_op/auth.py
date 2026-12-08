@@ -2,7 +2,7 @@ import functools
 
 import werkzeug.security
 
-from flask import current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 
 #
 # User accounts
@@ -69,4 +69,18 @@ def handle_logout(logout_teardown):
     if username:
         logout_teardown(username)
         flash('Goodbye, ' + username + '.', 'notice')
-    return redirect(url_for('login'))
+    return redirect(url_for('auth.login'))
+
+
+bp = Blueprint('auth', __name__)
+
+
+@bp.route('/login', methods=['GET', 'POST'])
+def login():
+  return handle_login(lambda x: None, 'public.front')
+
+
+@bp.route('/logout')
+@login_required
+def logout():
+  return handle_logout(lambda x: None)
