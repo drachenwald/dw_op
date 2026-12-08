@@ -11,7 +11,7 @@
       {% for g in matches | sort(attribute='1') %}
     	  {% set alt_names = g[3] %}
 
-        <a href="{{ url_for('persona', name=g[1]) }}" class="list-group-item list-group-item-action">
+        <a href="{{ url_for('public.persona', name=g[1]) }}" class="list-group-item list-group-item-action">
           <div class="w-100">
             <span>{{ g[1] }}</span><br />
             {% if alt_names %}<small class="text-body-secondary">{{ alt_names }}</small>{% endif %}
@@ -30,7 +30,7 @@
 
     <div class="text-center w-100">
       <div class="d-grid gap-2 col-10 col-lg-8 mx-auto mt-5 mb-4 shadow">
-        <a class="btn btn-primary shadow" href="{{ url_for('search') }}">Search again</a>
+        <a class="btn btn-primary shadow" href="{{ url_for('public.search') }}">Search again</a>
       </div>
     </div>
 

@@ -8,7 +8,7 @@
 
       <p>The Drachenwald Order of Precedence lists awards and honors given by the crowned heads in the realm of Drachenwald, and those awards and honors held by those who currently live in Drachenwald.</p>
 
-      <form action="{{ url_for('search') }}" method="post">
+      <form action="{{ url_for('public.search') }}" method="post">
 
         <div class="input-group mt-3 mb-5 shadow">
           <input id="persona" name="persona" type="text" class="form-control" placeholder="Search SCA name...">
@@ -19,7 +19,7 @@
 
       <div class="text-center w-100">
         <div class="d-grid gap-2 col-10 col-lg-8 mx-auto mb-5 shadow">
-          <a class="btn btn-primary shadow" href="{{ url_for('search') }}">Advanced search</a>
+          <a class="btn btn-primary shadow" href="{{ url_for('public.search') }}">Advanced search</a>
         </div>
       </div>
 
