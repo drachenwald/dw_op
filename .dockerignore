@@ -13,5 +13,8 @@ sql-init
 op.sqlite*
 *.sql
 transferdb.py
+tests
+requirements-dev.txt
+pytest.ini
 # Downloaded at runtime into a volume
 static/images/arms
