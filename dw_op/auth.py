@@ -4,8 +4,6 @@ import werkzeug.security
 
 from flask import current_app, flash, redirect, render_template, request, session, url_for
 
-import config
-
 #
 # User accounts
 #
@@ -32,14 +30,13 @@ class User(object):
 #
 
 def login_required(f):
-    # pass through if authentication is disabled
-    if getattr(config, 'DISABLE_AUTH', False):
-        return f
-
-    # otherwise redirect to login page if unauthenticated
+    # DISABLE_AUTH is read from the app config at request time, so the
+    # decorator works before any app exists.
     @functools.wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'username' not in session:
+        # pass through if authentication is disabled,
+        # otherwise redirect to login page if unauthenticated
+        if not current_app.config.get('DISABLE_AUTH', False) and 'username' not in session:
             return redirect('https://op.drachenwald.sca.org/editor/login?next=' + request.url.replace('http','https'))
         return f(*args, **kwargs)
 
