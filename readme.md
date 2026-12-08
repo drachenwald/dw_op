@@ -33,13 +33,15 @@ uv sync
 uv run flask --app viewer run
 ```
 
-#### Alternative for `flask --app viewer run`:
+#### Alternative for `uv run flask --app viewer run`:
+
+Set the app in the environment, with debug mode (auto-reload and the in-browser debugger) on:
 
 ```shell
 export FLASK_APP=viewer.py
 export FLASK_DEBUG=true
 
-flask run
+uv run flask run
 ```
 
 ## Python packages
