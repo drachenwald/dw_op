@@ -56,6 +56,19 @@ docker-compose up
 
 The website will be served on http://0.0.0.0:5000.
 
+The host ports can be changed with environment variables, or in a `.env`
+file next to `docker-compose.yml`. On macOS, port 5000 is often taken by the
+AirPlay Receiver.
+
+```
+DW_OP_WEB_PORT=5050 DW_OP_DB_PORT=13306 docker-compose up
+```
+
+| Variable         | Default | Port of        |
+|------------------|---------|----------------|
+| `DW_OP_WEB_PORT` | 5000    | the website    |
+| `DW_OP_DB_PORT`  | 3306    | MariaDB        |
+
 The database runs on a MariaDB instance. You can print its version like:
 
 ```shell
