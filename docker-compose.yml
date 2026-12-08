@@ -4,7 +4,7 @@ services:
   python:
     image: 'python:3.12'
     ports:
-      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:${DW_OP_WEB_PORT:-5000}:5000"
     volumes:
       - .:/build
     environment:
@@ -27,7 +27,7 @@ services:
       - data:/var/lib/mysql
       - ./sql-init:/docker-entrypoint-initdb.d
     ports:
-      - "3306:3306"
+      - "${DW_OP_DB_PORT:-3306}:3306"
 
 volumes:
   data:
