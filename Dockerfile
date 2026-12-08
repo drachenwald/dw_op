@@ -3,12 +3,20 @@
 # in this image: dw-docker mounts it over /app/config.py at runtime.
 FROM python:3.13-slim-bookworm
 
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /bin/uv
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Install exactly what uv.lock says; fails if the lock is out of date.
+COPY pyproject.toml uv.lock .python-version ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev
 
 COPY viewer.py auth.py config.py get_armorial.py ./
 COPY templates/ templates/
