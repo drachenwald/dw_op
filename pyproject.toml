@@ -1,0 +1,18 @@
+[project]
+name = "dw-op"
+version = "0.1.0"
+description = "Drachenwald Order of Precedence"
+requires-python = ">=3.13"
+dependencies = [
+    "flask==3.1.*",
+    "google-api-python-client==1.12.11",
+    "google-auth-httplib2==0.2.*",
+    "google-auth-oauthlib==1.2.*",
+    "gunicorn==27.0.*",
+    "mysql-connector-python==9.*",
+    "protobuf==6.31.*",
+]
+
+[tool.uv]
+# An application, not a library: install only its dependencies.
+package = false

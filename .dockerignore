@@ -15,3 +15,4 @@ op.sqlite*
 transferdb.py
 # Downloaded at runtime into a volume
 static/images/arms
+.venv

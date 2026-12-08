@@ -18,34 +18,69 @@ mysql -uroot "GRANT ALL PRIVILEGES ON drachdb.* TO 'op'@'localhost' IDENTIFIED B
 
 So, now you have an empty local MySQL database, primed to transfer the sqlite data into.
 
-With a virtualenv running:
+Transfer the data with [uv](https://docs.astral.sh/uv/) (`uv run` sets up the project's Python packages first, so there's no virtualenv to activate):
 
 ```shell
-python transferdb.py
+uv run python transferdb.py
 ```
 
 ### Start the Flask app
 
 ```shell
-pip install virtualenv
+# Install uv: https://docs.astral.sh/uv/getting-started/installation/
+uv sync
 
-virtualenv venv
-
-source ./venv/bin/activate
-
-pip install -r requirements.txt
-
-flask --app viewer run
+uv run flask --app viewer run
 ```
 
-#### Alternative for `flask --app viewer run`:
+#### Alternative for `uv run flask --app viewer run`:
+
+Set the app in the environment, with debug mode (auto-reload and the in-browser debugger) on:
 
 ```shell
 export FLASK_APP=viewer.py
 export FLASK_DEBUG=true
 
-flask run
+uv run flask run
 ```
+
+## Python packages
+
+Dependencies are listed in `pyproject.toml`, and `uv.lock` records the exact versions installed. Change them with [uv](https://docs.astral.sh/uv/) rather than editing the files by hand, and commit both `pyproject.toml` and `uv.lock`.
+
+Add a package:
+
+```shell
+uv add requests
+```
+
+Upgrade one package, within the version range `pyproject.toml` allows:
+
+```shell
+uv lock --upgrade-package flask
+uv sync
+```
+
+Upgrade everything, within those ranges:
+
+```shell
+uv lock --upgrade
+uv sync
+```
+
+To move past a range (for example `flask == 3.1.*` to Flask 3.2), change the requirement:
+
+```shell
+uv add "flask==3.2.*"
+```
+
+Remove a package:
+
+```shell
+uv remove requests
+```
+
+The Docker build installs with `uv sync --locked`, so it fails if `uv.lock` doesn't match `pyproject.toml`. If it does, run `uv lock` and commit the result.
 
 
 ## Local docker
