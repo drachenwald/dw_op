@@ -711,11 +711,11 @@ def recommend():
     )
   except mysql.connector.errors.ProgrammingError as e:
       data["error"]=e
-      return render_template('recommend_fail.html',data=data)
+      return render_template('recommend_fail.html',data=data,error_type=type(e).__name__,ex=traceback.format_exc()), 500
 
   except Exception as e:
       data["error"]=e
-      return render_template('recommend_fail.html',data=data)
+      return render_template('recommend_fail.html',data=data,error_type=type(e).__name__,ex=traceback.format_exc()), 500
   data["hier"]="========================="
   return render_template('recommend_fail.html',data=data)
 

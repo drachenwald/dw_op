@@ -8,15 +8,27 @@ Your recommendation has not been sent! Please let the web team know about this e
 </b>
 </p>
 
-<p>
-{{ data }} <br/>
-</p>
-<p>{{ ex }} <br/>
-</p>
+{# Only show the visitor's own input here: data can also hold the crown
+   emails, sheet IDs and the contents of the recommendations sheet. #}
+{% if error_type %}
+<p>Error: {{ error_type }}</p>
+{% endif %}
+
+{% if data.form %}
+<p>This is what you entered, so you can send it again later:</p>
+<dl>
+{% for name, value in data.form.items(multi=True) %}
+  <dt>{{ name }}</dt>
+  <dd>{{ value }}</dd>
+{% endfor %}
+</dl>
+{% endif %}
+
 {% if config.DEBUG %}
-
-
-{{ ex }} 
+<pre>{{ data }}</pre>
+{% if ex %}
+<pre>{{ ex }}</pre>
+{% endif %}
 {% endif %}
 
 <p>Please report the problem to <a href="mailto:webminister@drachenwald.sca.org">webminister@drachenwald.sca.org</a>, with a description of what you were doing.</p>
