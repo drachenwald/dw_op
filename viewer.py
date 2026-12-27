@@ -11,6 +11,7 @@ import sqlite3
 import textwrap
 import traceback
 import unicodedata
+import uuid
 import mysql.connector
 import base64
 
@@ -532,8 +533,11 @@ def recommend():
   c = get_db().cursor()
   data = {}
   state = 0
+  # Set before the try, so the error page can show what was entered even
+  # when the first queries fail.
+  if request.method == 'POST':
+    data["form"]=request.form
 
- 
   try:
     award_types = do_query(c, "SELECT id, category FROM award_categories")
     data['award_types']=award_types
@@ -541,7 +545,6 @@ def recommend():
     data['branches'] = branches
     if request.method == 'POST':
         state = request.form.get('state', default=0, type=int)
-        data["form"]=request.form
         data["formstate"] = state
         if state == 0 or state == 6:
             # first page of the form. Check if the person recommended already exists in the database
@@ -711,13 +714,50 @@ def recommend():
     )
   except mysql.connector.errors.ProgrammingError as e:
       data["error"]=e
-      return render_template('recommend_fail.html',data=data)
+      error_id = log_recommend_error(e, state)
+      return render_template('recommend_fail.html',data=data,error_type=type(e).__name__,error_id=error_id,ex=traceback.format_exc()), 500
 
   except Exception as e:
       data["error"]=e
-      return render_template('recommend_fail.html',data=data)
+      error_id = log_recommend_error(e, state)
+      return render_template('recommend_fail.html',data=data,error_type=type(e).__name__,error_id=error_id,ex=traceback.format_exc()), 500
   data["hier"]="========================="
   return render_template('recommend_fail.html',data=data)
+
+
+def log_recommend_error(e, state):
+    """Log a failed recommendation without anything security-sensitive.
+
+    Exception messages are left out on purpose: they can hold sheet IDs
+    (Google API URLs), SQL with personal data, or email addresses. Only
+    the exception types, where they happened and numeric error codes are
+    logged. Returns a short reference to show the user, so a report can
+    be matched to the log line.
+    """
+    error_id = uuid.uuid4().hex[:8]
+
+    types = []
+    codes = []
+    exc = e
+    while exc is not None and len(types) < 5:
+        types.append(type(exc).__name__)
+        if isinstance(exc, mysql.connector.Error) and exc.errno is not None:
+            codes.append('mysql errno {}'.format(exc.errno))
+        if isinstance(exc, HttpError):
+            codes.append('http status {}'.format(exc.resp.status))
+        exc = exc.__cause__ or exc.__context__
+
+    frames = traceback.extract_tb(e.__traceback__)[-10:]
+    where = ' > '.join(
+        '{}:{} {}'.format(os.path.basename(f.filename), f.lineno, f.name)
+        for f in frames
+    )
+
+    app.logger.error(
+        'recommend failed [%s] at form state %s: %s (%s) at %s',
+        error_id, state, ' <- '.join(types), ', '.join(codes) or 'no error code', where
+    )
+    return error_id
 
 
 def process_rec(body_vars, crowns, data, award_names_rst, persona_id, person_id):
