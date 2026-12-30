@@ -55,7 +55,7 @@ def persona(name):
     if other:
         other = [f[0] for f in other]
 
-    #alt_titles = do_query(c, "select alt from alts where person_id = %s", person_id)
+    #alt_titles = db.query("select alt from alts where person_id = :person_id", person_id=person_id)
     #if alt_titles:
     #    alt_titles = [f[0] for f in alt_titles]	
 
@@ -63,7 +63,7 @@ def persona(name):
     if alt_titles:
         alt_titles = [f[0] for f in alt_titles]	
     
-    #alt_titles = ["select title from titles where persona_id = %s and COALESCE(main,0) !=1 and coalesce(display_title,0)", official_id]
+    #alt_titles = ["select title from titles where persona_id = :persona_id and COALESCE(main,0) !=1 and coalesce(display_title,0)", {"persona_id": official_id}]
 
     if emblazon:
         emblazon = url_for('static', filename='images/arms/' + emblazon)
