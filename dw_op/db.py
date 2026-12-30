@@ -1,21 +1,50 @@
-"""MySQL/MariaDB connection, one per app context."""
+"""MySQL/MariaDB connection, one per app context.
 
-import mysql.connector
+Connections come from a SQLAlchemy engine, which keeps a pool of them.
+Each request still gets a plain DB-API connection (mysql-connector), so
+the queries and %s parameters are unchanged.
+"""
+
+import threading
+
 from flask import current_app, g
+from sqlalchemy import URL, create_engine
+
+_engine_lock = threading.Lock()
+
+
+def create_db_engine(config):
+    url = URL.create(
+        'mysql+mysqlconnector',
+        username=config['DB_USER'],
+        password=config['DB_PWD'],
+        host=config['DB_HOST'],
+        database=config['DB_DATABASE'],
+    )
+    return create_engine(
+        url,
+        isolation_level='AUTOCOMMIT',  # as before: every statement commits
+        pool_pre_ping=True,            # replace connections the server has closed
+        pool_recycle=3600,
+    )
+
+
+def get_engine():
+    """The app's engine, created on first use from the DB_* settings."""
+    engine = current_app.extensions.get('dw_op_db')
+    if engine is None:
+        with _engine_lock:
+            engine = current_app.extensions.get('dw_op_db')
+            if engine is None:
+                engine = current_app.extensions['dw_op_db'] = create_db_engine(current_app.config)
+    return engine
 
 
 def connect_db():
     try:
-        mysqluser = current_app.config['DB_USER']
-        mysqlpwd = current_app.config['DB_PWD']
-        mysqldb = current_app.config['DB_DATABASE']
-        dbhost = current_app.config['DB_HOST']
-
-        db = mysql.connector.connect(user=mysqluser, password=mysqlpwd, host=dbhost, database=mysqldb, autocommit=True)
-
-        return db
+        return get_engine().raw_connection()
     except Exception as e:
-        raise ("error: %s - %s - %s" % (dbhost, mysqldb, e))
+        raise ("error: %s - %s - %s" % (current_app.config['DB_HOST'], current_app.config['DB_DATABASE'], e))
 
 def get_db():
     db = getattr(g, '_database', None)
@@ -25,6 +54,7 @@ def get_db():
 
 
 def close_db(exception):
+    # Hands the connection back to the pool.
     db = getattr(g, '_database', None)
     if db is not None:
         db.close()
