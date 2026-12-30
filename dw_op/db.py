@@ -1,6 +1,8 @@
 """MySQL/MariaDB connection, one per app context.
 
 Connections come from a SQLAlchemy engine, which keeps a pool of them.
+They are read-only: nothing the app does today writes to the database,
+so MariaDB refuses any statement that would.
 
 New code runs SQL with query() and query_value(), which take named
 parameters (:name). Code not yet moved over uses get_db().cursor() with
@@ -10,7 +12,7 @@ parameters (:name). Code not yet moved over uses get_db().cursor() with
 import threading
 
 from flask import current_app, g
-from sqlalchemy import URL, bindparam, create_engine, text
+from sqlalchemy import URL, bindparam, create_engine, event, text
 
 _engine_lock = threading.Lock()
 
@@ -24,12 +26,22 @@ def create_db_engine(config):
         port=config.get('DB_PORT'),  # optional; the default is 3306
         database=config['DB_DATABASE'],
     )
-    return create_engine(
+    engine = create_engine(
         url,
         isolation_level='AUTOCOMMIT',  # as before: every statement commits
         pool_pre_ping=True,            # replace connections the server has closed
         pool_recycle=3600,
     )
+    event.listen(engine, 'connect', _set_read_only)
+    return engine
+
+
+def _set_read_only(dbapi_connection, connection_record):
+    # Runs for every new connection, also those the pool opens to replace
+    # one the server closed.
+    cursor = dbapi_connection.cursor()
+    cursor.execute('SET SESSION TRANSACTION READ ONLY')
+    cursor.close()
 
 
 def get_engine():
