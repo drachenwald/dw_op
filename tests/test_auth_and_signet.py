@@ -49,6 +49,7 @@ def test_backlog(logged_in, db):
 
     assert response.status_code == 200
     assert 'Anna Scribe' in response.get_data(as_text=True)
+    assert db.params_for('scroll_status_id != 4') == [{}]
 
 
 def test_signet_editor_page_renders(logged_in):
