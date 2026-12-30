@@ -34,6 +34,13 @@ def test_person_with_several_official_personae(db):
     assert found(db, 'people_with_several_official_personae') == ['person 7: Aelfwynn, Old Name']
 
 
+def test_listed_person_missing_a_name(db):
+    db.add(Person(id=12, surname='Halfname', region_id=1, consent='same page'),
+           Person(id=13, surname='Hidden', region_id=1, consent="don't show"))
+
+    assert found(db, 'listed_people_missing_a_name') == ["person 12: surname 'Halfname', forename None"]
+
+
 def test_broken_links_also_where_the_database_has_no_foreign_key(db):
     db.add(AwardType(id=99, name='Lost', precedence=1, group_id=77))
     db.add(Persona(id=130, name='Orphan', person_id=777, official=1))

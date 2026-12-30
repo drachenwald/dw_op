@@ -12,10 +12,10 @@ import re
 import sys
 from collections import namedtuple
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from dw_op.models import Award, AwardType, Base, Event, Persona, Reign, Title, parse_date
+from dw_op.models import Award, AwardType, Base, Event, Person, Persona, Reign, Title, parse_date
 
 Check = namedtuple('Check', 'name description run')
 CHECKS = []
@@ -49,6 +49,16 @@ def people_with_several_official_personae(session):
         .having(func.count() > 1)
         .order_by(Persona.person_id))
     return ['person %s: %s' % (person_id, names) for person_id, names in rows]
+
+
+@check('People listed by modern name without both a surname and a forename: their search result cannot link to them.')
+def listed_people_missing_a_name(session):
+    rows = session.execute(
+        select(Person.id, Person.surname, Person.forename)
+        .where(Person.listed, or_(Person.surname.is_(None), Person.surname == '',
+                                  Person.forename.is_(None), Person.forename == ''))
+        .order_by(Person.id))
+    return ['person %s: surname %r, forename %r' % tuple(row) for row in rows]
 
 
 @check('Links to records that do not exist. The database enforces only some of these links.')
