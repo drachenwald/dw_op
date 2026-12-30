@@ -110,19 +110,21 @@ def person(surname, forename):
 
 # TODO: add checkbox for name when given vs name last used?
 
+# The award groups on the awards page, as the template names them.
+AWARD_GROUPS = {
+    'awards_sca': 1, 'awards_dw': 2, 'awards_id': 27, 'awards_nm': 3, 'awards_aa': 4,
+    'awards_kc': 5, 'awards_st': 25, 'awards_gv': 30, 'awards_ep': 42,
+}
+
+
 @bp.route('/awards', methods=['GET', 'POST'])
 def awards():
     results = None
 
-    awards_sca = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 1 ORDER BY award_types.name')
-    awards_dw = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 2 ORDER BY award_types.name')
-    awards_id = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 27 ORDER BY award_types.name')
-    awards_nm = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 3 ORDER BY award_types.name')
-    awards_aa = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 4 ORDER BY award_types.name')
-    awards_kc = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 5 ORDER BY award_types.name')
-    awards_st = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 25 ORDER BY award_types.name')
-    awards_gv = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 30 ORDER BY award_types.name')
-    awards_ep = db.query('SELECT award_types.id, award_types.name FROM award_types WHERE award_types.group_id = 42 ORDER BY award_types.name')
+    award_types = db.query(
+        'SELECT id, name, group_id FROM award_types WHERE group_id IN :groups ORDER BY name',
+        groups=list(AWARD_GROUPS.values()))
+    lists = {key: [t for t in award_types if t.group_id == group] for key, group in AWARD_GROUPS.items()}
 
     if request.method == 'POST':
         a_ids = [int(v) for v in request.form if v.isdigit()]
@@ -134,15 +136,7 @@ def awards():
 
     return render_template(
         'awards.html',
-        awards_sca=awards_sca,
-        awards_dw=awards_dw,
-        awards_id=awards_id,
-        awards_nm=awards_nm,
-        awards_aa=awards_aa,
-        awards_kc=awards_kc,
-        awards_st=awards_st,
-        awards_gv=awards_gv,
-        awards_ep=awards_ep,
+        **lists,
         results=results
     )
 

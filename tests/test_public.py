@@ -59,13 +59,16 @@ def test_person_page(client, db):
     assert db.params_for('people.surname = :surname')[0] == {'surname': 'Smith', 'forename': 'Anna'}
 
 
-def test_awards_lists_award_types(client, db):
-    db.on('group_id = 1 ', [(1, 'Award of Arms')], columns='id name')
+def test_awards_lists_award_types_by_group(client, db):
+    db.on('FROM award_types WHERE group_id IN', [(1, 'Award of Arms', 1), (14, 'Order of the Panache', 2)],
+          columns='id name group_id')
 
-    response = client.get('/awards')
+    html = client.get('/awards').get_data(as_text=True)
 
-    assert response.status_code == 200
-    assert 'Award of Arms' in response.get_data(as_text=True)
+    assert 'Award of Arms' in html and 'Order of the Panache' in html
+    assert html.index('Award of Arms') < html.index('Drachenwald awards') < html.index('Order of the Panache')
+    assert len(db.queries) == 1
+    assert db.params_for('group_id IN') == [{'groups': [1, 2, 27, 3, 4, 5, 25, 30, 42]}]
 
 
 def test_awards_post_without_choice_asks_for_one(client, db):
