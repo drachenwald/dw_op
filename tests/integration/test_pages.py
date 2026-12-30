@@ -145,3 +145,18 @@ def test_persona_without_an_official_one_can_be_found_and_shown(client, sql):
 
     assert client.post('/search', data={'persona': 'James'}).headers['Location'] == '/persona/James'
     assert '<title>James</title>' in html_of(client.get('/persona/James'))
+
+
+def test_models_match_the_dev_schema(engine):
+    # sql-init/ and dw_op/models.py describe the same tables. The models
+    # also declare three links that the schema has no foreign key for.
+    from dw_op import check_schema
+
+    differences, unenforced = check_schema.compare(engine)
+
+    assert differences == []
+    assert unenforced == [
+        'award_types.group_id -> groups.id',
+        'personae.person_id -> people.id',
+        'titles.persona_id -> personae.id',
+    ]

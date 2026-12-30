@@ -83,6 +83,11 @@ person without an official persona, award dates that are not valid dates, or lin
 to records that do not exist. It only reads, from the app's database or from the
 URL given, and exits with status 1 when it finds anything.
 
+`python -m dw_op.check_schema` compares the models with a database's schema, using
+Alembic (in `requirements-dev.txt`): tables, columns, types, defaults, keys and
+indexes. It lists apart the links the models declare that the database has no
+foreign key for, and exits with status 1 when the models and the database differ.
+
 The tests in `tests/integration` run the app's SQL against MariaDB. They are
 skipped unless `DW_OP_TEST_DB_HOST` is set, and need a database loaded from
 `sql-init/`, such as the one `docker-compose up` starts:
