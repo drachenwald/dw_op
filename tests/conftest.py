@@ -2,6 +2,7 @@ import collections
 
 import pytest
 import werkzeug.security
+from sqlalchemy import TextClause
 
 from dw_op import create_app
 
@@ -83,6 +84,8 @@ class FakeDB:
     # SQLAlchemy Connection: db.query() calls execute(); get_db() returns .connection.
     def execute(self, statement, params):
         sql = str(statement)
+        if not isinstance(statement, TextClause):  # a Core select(): its own parameters
+            params = dict(statement.compile().params, **params)
         self.queries.append((sql, dict(params)))
         return list(self.rows_for(sql))
 

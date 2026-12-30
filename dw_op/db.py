@@ -82,7 +82,12 @@ def query(sql, **params):
     is the last one.
 
     A list or tuple parameter is expanded, for use as `IN :name`.
+
+    sql can also be a SQLAlchemy Core statement, such as select(...),
+    which carries its own parameters.
     """
+    if not isinstance(sql, str):
+        return list(get_conn().execute(sql, params))
     stmt = text(sql)
     lists = [name for name, value in params.items() if isinstance(value, (list, tuple))]
     if lists:

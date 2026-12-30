@@ -4,6 +4,7 @@ import itertools
 import unicodedata
 
 from flask import redirect, render_template, url_for
+from sqlalchemy import column, select, table
 
 from dw_op import db
 
@@ -14,23 +15,24 @@ class FormError(Exception):
     self.message = message
 
 
+people = table('people', column('id'), column('surname'), column('forename'), column('consent'))
+
+# People who agreed to be listed by their modern name.
+LISTED = ('seperate pages', 'same page')
+
+
 def search_modern(surname, forename):
-    query = 'SELECT id, surname, forename FROM people WHERE consent in ("seperate pages", "same page")'
-
+    query = (
+        select(people.c.id, people.c.surname, people.c.forename)
+        .where(people.c.consent.in_(LISTED))
+        .order_by(people.c.surname, people.c.forename)
+    )
     if surname:
-        if forename:
-            query += 'and surname LIKE :surname AND forename LIKE :forename'
-            params = {'surname': '%{}%'.format(surname), 'forename': '%{}%'.format(forename)}
-        else:
-            query += 'and surname LIKE :surname'
-            params = {'surname': '%{}%'.format(surname)}
-    else:
-        query += 'and forename LIKE :forename'
-        params = {'forename': '%{}%'.format(forename)}
+        query = query.where(people.c.surname.like('%{}%'.format(surname)))
+    if forename or not surname:
+        query = query.where(people.c.forename.like('%{}%'.format(forename)))
 
-    query += ' ORDER BY surname, forename'
-
-    matches = db.query(query, **params)
+    matches = db.query(query)
 
     if len(matches) == 1:
         return redirect(url_for(

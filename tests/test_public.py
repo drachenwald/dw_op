@@ -1,5 +1,7 @@
 """Public pages, run against the fake database from conftest.py."""
 
+import pytest
+
 AWARD_ROW = ('Aelfwynn', 'Award of Arms', '2020-05-01', 'Erik & Ingrid', 'Coronation')
 
 
@@ -176,11 +178,27 @@ def test_search_persona_many_matches_lists_them(client, db):
 
 
 def test_search_modern_name_single_match_redirects(client, db):
-    db.on('FROM people WHERE consent', [(7, 'Smith', 'Anna')], columns='id surname forename')
+    db.on('FROM people', [(7, 'Smith', 'Anna')], columns='id surname forename')
 
     response = client.post('/search', data={'surname': 'smi', 'forename': 'ann'})
 
     assert response.headers['Location'] == '/person/Smith/Anna'
+    (params,) = db.params_for('FROM people')
+    assert sorted(params.values(), key=str) == ['%ann%', '%smi%', ['seperate pages', 'same page']]
+
+
+@pytest.mark.parametrize('form, patterns', [
+    ({'surname': 'smi'}, ['%smi%']),
+    ({'forename': 'ann'}, ['%ann%']),
+])
+def test_search_modern_name_by_one_field(client, db, form, patterns):
+    db.on('FROM people', [(7, 'Smith', 'Anna'), (8, 'Smithson', 'Anne')], columns='id surname forename')
+
+    html = client.post('/search', data=form).get_data(as_text=True)
+
+    assert 'Smithson' in html
+    (params,) = db.params_for('FROM people')
+    assert [v for v in params.values() if isinstance(v, str)] == patterns
 
 
 def test_search_by_date_redirects(client, db):

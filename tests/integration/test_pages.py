@@ -44,6 +44,38 @@ def test_persona_search_matches_search_name(client, sql):
     assert response.headers['Location'] == '/persona/%C3%ADone'
 
 
+MODERN = [
+    ('Testlund', 'Anna', 'same page'),
+    ('Testberg', 'Anne', 'seperate pages'),
+    ('Testvik', 'Bo', 'seperate pages'),
+    ('Testholm', 'Anja', "don't show"),
+]
+
+
+@pytest.mark.parametrize('form, expected', [
+    ({'surname': 'test'}, ['Anna Testlund', 'Anne Testberg', 'Bo Testvik']),
+    ({'forename': 'an'}, ['Anna Testlund', 'Anne Testberg']),
+    ({'surname': 'test', 'forename': 'b'}, None),  # one match: redirects
+])
+def test_modern_name_search_lists_only_people_who_agreed(client, sql, form, expected):
+    (region,), = sql('SELECT min(id) FROM regions')
+    for surname, forename, consent in MODERN:
+        sql("INSERT INTO people (id, surname, forename, region_id, consent)"
+            " SELECT max(id) + 1, :surname, :forename, :region, :consent FROM people",
+            surname=surname, forename=forename, region=region, consent=consent)
+
+    response = client.post('/search', data=form)
+
+    if expected is None:
+        assert response.headers['Location'] == '/person/Testvik/Bo'
+        return
+    html = html_of(response)
+    assert [name for name in expected if name in html] == expected
+    assert 'Anja' not in html
+    positions = [html.index(name) for name in expected]
+    assert positions == sorted(positions)  # by forename, as the template sorts
+
+
 def test_awards_search_for_several_types(client, sql):
     expected = sql('''SELECT DISTINCT cur.name FROM awards
                       JOIN personae ON awards.persona_id = personae.id
