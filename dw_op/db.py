@@ -87,11 +87,15 @@ def get_engine():
     return engine
 
 
+class DatabaseUnavailable(RuntimeError):
+    """The database could not be reached. The original error is the cause."""
+
+
 def connect_db():
     try:
         return get_engine().connect()
     except Exception as e:
-        raise ("error: %s - %s - %s" % (current_app.config['DB_HOST'], current_app.config['DB_DATABASE'], e))
+        raise DatabaseUnavailable('Could not connect to the database') from e
 
 def get_conn():
     """The request's SQLAlchemy connection."""

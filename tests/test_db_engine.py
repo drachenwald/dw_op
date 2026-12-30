@@ -67,3 +67,25 @@ def test_db_url_runs_on_another_database_read_only(tmp_path):
         assert conn.execute(text('SELECT count(*) FROM personae')).scalar() == 0
         with pytest.raises(sqlalchemy.exc.OperationalError, match='readonly'):
             conn.execute(text("INSERT INTO regions (id, name) VALUES (1, 'x')"))
+
+
+def test_connect_db_raises_database_unavailable_with_the_cause(tmp_path):
+    from dw_op import create_app
+    app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'DB_URL': 'sqlite:///%s' % (tmp_path / 'missing' / 'op.sqlite')})
+
+    with app.app_context():
+        with pytest.raises(db.DatabaseUnavailable, match='^Could not connect to the database$') as error:
+            db.connect_db()
+    assert isinstance(error.value.__cause__, sqlalchemy.exc.OperationalError)
+
+
+def test_pages_without_a_database(tmp_path):
+    from dw_op import create_app
+    app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'DB_URL': 'sqlite:///%s' % (tmp_path / 'missing' / 'op.sqlite')})
+    client = app.test_client()
+
+    page = client.get('/')
+    assert page.status_code == 500
+    assert 'DatabaseUnavailable: Could not connect to the database' in page.get_data(as_text=True)
+    assert 'exceptions must derive from BaseException' not in page.get_data(as_text=True)
+    assert client.get('/healthz').status_code == 503
