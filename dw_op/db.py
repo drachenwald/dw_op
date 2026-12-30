@@ -1,14 +1,16 @@
 """MySQL/MariaDB connection, one per app context.
 
 Connections come from a SQLAlchemy engine, which keeps a pool of them.
-Each request still gets a plain DB-API connection (mysql-connector), so
-the queries and %s parameters are unchanged.
+
+New code runs SQL with query() and query_value(), which take named
+parameters (:name). Code not yet moved over uses get_db().cursor() with
+%s parameters; both share the same connection.
 """
 
 import threading
 
 from flask import current_app, g
-from sqlalchemy import URL, create_engine
+from sqlalchemy import URL, bindparam, create_engine, text
 
 _engine_lock = threading.Lock()
 
@@ -42,15 +44,37 @@ def get_engine():
 
 def connect_db():
     try:
-        return get_engine().raw_connection()
+        return get_engine().connect()
     except Exception as e:
         raise ("error: %s - %s - %s" % (current_app.config['DB_HOST'], current_app.config['DB_DATABASE'], e))
 
+def get_conn():
+    """The request's SQLAlchemy connection."""
+    conn = getattr(g, '_database', None)
+    if conn is None:
+        conn = g._database = connect_db()
+    return conn
+
+
 def get_db():
-    db = getattr(g, '_database', None)
-    if db is None:
-        db = g._database = connect_db()
-    return db
+    """The request's DB-API connection, for code that uses a cursor."""
+    return get_conn().connection
+
+
+def query(sql, **params):
+    """Run sql with named parameters; returns the rows as tuples.
+
+    A list or tuple parameter is expanded, for use as `IN :name`.
+    """
+    stmt = text(sql)
+    lists = [name for name, value in params.items() if isinstance(value, (list, tuple))]
+    if lists:
+        stmt = stmt.bindparams(*(bindparam(name, expanding=True) for name in lists))
+    return [tuple(r) for r in get_conn().execute(stmt, params)]
+
+
+def query_value(sql, **params):
+    return query(sql, **params)[0][0]
 
 
 def close_db(exception):

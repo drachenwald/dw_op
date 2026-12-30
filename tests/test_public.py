@@ -29,10 +29,10 @@ def test_privacy(client):
 
 
 def test_persona_page(client, db):
-    db.on('WHERE personae.name = %s',
+    db.on('WHERE personae.name = :name',
           [(7, 1, 'Nordmark', 'Azure, a bear Or', 'bear.png', 'she/her', 'Lady', '', 0)])
     db.on('AND official = 1', [(70, 'Aelfwynn')])
-    db.on('AND id != %s', [('Old Name',)])
+    db.on('AND id != :official_id', [('Old Name',)])
     db.on('select title from titles', [('Baroness',)])
     db.on('Limit 1', [AWARD_ROW + (300,)])
     db.on('WHERE p1.name = %s', [AWARD_ROW + (300,)])
@@ -46,16 +46,16 @@ def test_persona_page(client, db):
     assert 'Alternative title(s): Baroness' in html
     assert '/static/images/arms/bear.png' in html
     assert 'action="/recommend"' in html
-    assert db.params_for('WHERE personae.name = %s') == [('Aelfwynn of the Hills',)]
+    assert db.params_for('WHERE personae.name = :name') == [{'name': 'Aelfwynn of the Hills'}]
 
 
 def test_person_page(client, db):
-    db.on('people.surname = %s', [AWARD_ROW[1:]])
+    db.on('people.surname = :surname', [AWARD_ROW[1:]])
 
     response = client.get('/person/Smith/Anna')
 
     assert response.status_code == 200
-    assert db.params_for('people.surname = %s')[0] == ('Smith', 'Anna')
+    assert db.params_for('people.surname = :surname')[0] == {'surname': 'Smith', 'forename': 'Anna'}
 
 
 def test_awards_lists_award_types(client, db):
@@ -80,7 +80,7 @@ def test_awards_post_queries_chosen_types(client, db):
 
     assert response.status_code == 200
     assert 'Aelfwynn' in response.get_data(as_text=True)
-    assert db.params_for('award_types.id IN') == [(3, 11)]
+    assert db.params_for('award_types.id IN') == [{'type_ids': [3, 11]}]
 
 
 def test_date(client, db):
@@ -90,7 +90,7 @@ def test_date(client, db):
 
     assert response.status_code == 200
     assert 'href="/persona/Aelfwynn"' in response.get_data(as_text=True)
-    assert db.params_for('date(awards.date)') == [('2020-01-01', '2020-12-31')]
+    assert db.params_for('date(awards.date)') == [{'begin': '2020-01-01', 'end': '2020-12-31'}]
 
 
 def test_award(client, db):
@@ -99,12 +99,12 @@ def test_award(client, db):
     response = client.get('/award?award=Arms')
 
     assert response.status_code == 200
-    assert db.params_for('award_types.name LIKE') == [('%Arms%',)]
+    assert db.params_for('award_types.name LIKE') == [{'award': '%Arms%'}]
 
 
 def test_crown(client, db):
     db.on('SELECT name FROM crowns', [('Erik & Ingrid',)])
-    db.on('WHERE crowns.id = %s', [AWARD_ROW])
+    db.on('WHERE crowns.id = :crown_id', [AWARD_ROW])
 
     response = client.get('/crown?crown_id=4')
 
@@ -113,7 +113,7 @@ def test_crown(client, db):
 
 
 def test_op_groups_by_precedence(client, db):
-    db.on('award_types.precedence >= %s', [('Duke Bjorn', '1999-01-01', 1000), ('Lady Anna', '2001-01-01', 200)])
+    db.on('award_types.precedence >= :min_precedence', [('Duke Bjorn', '1999-01-01', 1000), ('Lady Anna', '2001-01-01', 200)])
 
     response = client.post('/op', data={'precedence': '100'})
 
@@ -121,7 +121,7 @@ def test_op_groups_by_precedence(client, db):
     html = response.get_data(as_text=True)
     assert 'Duchy' in html and 'Award of Arms' in html
     assert 'href="/persona/Duke%20Bjorn"' in html
-    assert db.params_for('award_types.precedence >= %s') == [(100,)]
+    assert db.params_for('award_types.precedence >= :min_precedence') == [{'min_precedence': 100}]
 
 
 def test_reigns(client, db):

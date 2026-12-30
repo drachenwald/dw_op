@@ -42,11 +42,15 @@ class FakeCursor:
 
 
 class FakeDB:
-    """Stands in for the MySQL connection.
+    """Stands in for the database connection.
+
+    It answers both ways the app runs SQL: db.query() (SQLAlchemy
+    execute with named parameters) and get_db().cursor() (%s parameters).
 
     db.on('fragment', rows) makes any query containing 'fragment' return
     rows; the first matching rule wins, and unmatched queries return no
-    rows. Every query run is kept in db.queries as (sql, params).
+    rows. Every query run is kept in db.queries as (sql, params): a dict
+    for named parameters, a tuple for cursor ones.
     """
 
     def __init__(self):
@@ -69,6 +73,16 @@ class FakeDB:
 
     def cursor(self):
         return FakeCursor(self)
+
+    # SQLAlchemy Connection: db.query() calls execute(); get_db() returns .connection.
+    def execute(self, statement, params):
+        sql = str(statement)
+        self.queries.append((sql, dict(params)))
+        return list(self.rows_for(sql))
+
+    @property
+    def connection(self):
+        return self
 
     def close(self):
         self.closed = True

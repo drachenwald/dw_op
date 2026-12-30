@@ -41,7 +41,7 @@ def test_step_0_searches_normalized_name(client, db):
     assert 'value="70"' in html
     assert '(also known as Old Name)' in html
     assert 'Service' in html and 'Nordmark' in html
-    assert db.params_for('p.search_name LIKE') == [('%Aelfwynn%', '%Aelfwynn%')]
+    assert db.params_for('p.search_name LIKE') == [{'name': '%Aelfwynn%'}]
 
 
 def test_step_1_known_persona_lists_awards_to_recommend(client, db):
@@ -73,13 +73,13 @@ def test_step_1_unknown_persona(client, db):
 def test_step_0_from_persona_page_looks_up_by_id(client, db):
     # The button on a persona page sends the persona id and origin=persona.
     recommend_lists(db)
-    db.on('WHERE p.id =%s', [(70, 'Aelfwynn', 7, None)])
+    db.on('WHERE p.id =:id', [(70, 'Aelfwynn', 7, None)])
 
     response = client.post('/recommend', data={'state': '0', 'persona': '70', 'origin': 'persona'})
 
     assert response.status_code == 200
     assert 'value="70"' in response.get_data(as_text=True)
-    assert db.params_for('WHERE p.id =%s') == [('70',)]
+    assert db.params_for('WHERE p.id =:id') == [{'id': '70'}]
 
 
 # Step 2: the email text, the sheet rows, and sending them on.

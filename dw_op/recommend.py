@@ -51,7 +51,7 @@ def recommend():
                     data['direct']=True
                     #persona_search = normalize(stripped(request.form, 'persona_search'))
 
-                rst=db_search_persona(c,persona_search)
+                rst=db_search_persona(persona_search)
                 data['matches'] = rst
                 data['award_types'] = award_types
                 data['branches'] = branches
