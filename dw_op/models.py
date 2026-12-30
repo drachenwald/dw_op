@@ -13,7 +13,7 @@ MariaDB's collation does; see collation.py.
 import datetime
 import re
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, and_, func, or_
+from sqlalchemy import TIMESTAMP, Boolean, Date, Enum, ForeignKey, Integer, and_, func, or_, text
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -50,7 +50,8 @@ class Group(Base):
     __tablename__ = 'groups'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     name: Mapped[str] = mapped_column(names_text())
-    accept_recommendations: Mapped[bool] = mapped_column(Boolean)
+    accept_recommendations: Mapped[bool] = mapped_column(
+        Boolean, comment='Should this group show up in the recommendation form?')
 
 
 class AwardCategory(Base):
@@ -68,7 +69,8 @@ class AwardType(Base):
     open: Mapped[int | None] = mapped_column(Integer)
     repeatable: Mapped[bool | None] = mapped_column(Boolean)
     recommendable: Mapped[bool | None] = mapped_column(Boolean)
-    category_id: Mapped[int | None] = mapped_column(ForeignKey('award_categories.id'))
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey('award_categories.id'), comment='category for the awart type.  Influences the recommendation form')
     tooltip: Mapped[str | None] = mapped_column(names_text(128))
     default_title: Mapped[str | None] = mapped_column(names_text(64))
 
@@ -105,9 +107,9 @@ class Event(Base):
 class Person(Base):
     """A real person, who has one or more personae."""
     __tablename__ = 'people'
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    surname: Mapped[str | None] = mapped_column(names_text())
-    forename: Mapped[str | None] = mapped_column(names_text())
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False, server_default=text('0'))
+    surname: Mapped[str | None] = mapped_column(names_text(), comment='2023-07-02: NULL until consent is given')
+    forename: Mapped[str | None] = mapped_column(names_text(), comment='2023-07-02: NULL until consent is given')
     region_id: Mapped[int] = mapped_column(ForeignKey('regions.id'))
     last_name: Mapped[str | None] = mapped_column(names_text())
     first_name: Mapped[str | None] = mapped_column(names_text())
@@ -115,7 +117,8 @@ class Person(Base):
     emblazon: Mapped[str | None] = mapped_column(names_text())
     notes: Mapped[str | None] = mapped_column(names_text())
     consent: Mapped[str] = mapped_column(
-        Enum(*CONSENT, name='consent', create_constraint=False), default="don't show")
+        Enum(*CONSENT, name='consent', create_constraint=False), default="don't show",
+        server_default=text("'don''t show'"))  # as SQL, so it reads the same as MariaDB reports it
 
     region: Mapped[Region] = relationship()
     personae: Mapped[list['Persona']] = relationship(back_populates='person', order_by='Persona.id')
@@ -157,8 +160,8 @@ class Persona(Base):
     __tablename__ = 'personae'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     name: Mapped[str] = mapped_column(names_text())
-    pronouns: Mapped[str | None] = mapped_column(names_text(32))
-    display_pronouns: Mapped[bool] = mapped_column(Boolean, default=False)
+    pronouns: Mapped[str | None] = mapped_column(names_text(32), comment='Preferred pronouns')
+    display_pronouns: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text('0'))
     person_id: Mapped[int] = mapped_column(ForeignKey('people.id'))
     official: Mapped[int] = mapped_column(Integer)
     search_name: Mapped[str | None] = mapped_column(names_text())
@@ -204,11 +207,12 @@ class Persona(Base):
 
 class Title(Base):
     __tablename__ = 'titles'
+    __table_args__ = {'comment': 'Table to hold preferred titles per persona'}
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    persona_id: Mapped[int] = mapped_column(ForeignKey('personae.id'))
+    persona_id: Mapped[int] = mapped_column(ForeignKey('personae.id'), comment='Persona for the title')
     title: Mapped[str] = mapped_column(names_text(64))
     main: Mapped[bool | None] = mapped_column(Boolean)
-    display_title: Mapped[bool] = mapped_column(Boolean, default=False)
+    display_title: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text('0'))
 
 
 class Scribe(Base):
@@ -238,7 +242,8 @@ class Award(Base):
     scroll_updated: Mapped[str | None] = mapped_column(names_text())
     scroll_comment: Mapped[str | None] = mapped_column(names_text())
     provenance: Mapped[str | None] = mapped_column(names_text())
-    last_updated: Mapped[datetime.datetime | None] = mapped_column(DateTime, server_default=func.now())
+    last_updated: Mapped[datetime.datetime | None] = mapped_column(
+        TIMESTAMP, nullable=True, server_default=func.current_timestamp())
 
     type: Mapped[AwardType] = relationship()
     persona: Mapped[Persona] = relationship()
