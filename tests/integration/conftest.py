@@ -58,23 +58,13 @@ def conn(engine):
         transaction.rollback()
 
 
-class _KeptOpen:
-    """The test connection as the app sees it: closing it does nothing."""
-
-    def __init__(self, connection):
-        self._connection = connection
-
-    def __getattr__(self, name):
-        return getattr(self._connection, name)
-
-    def close(self):
-        pass
-
-
 @pytest.fixture
 def app(db_config, conn, monkeypatch):
     app = create_app(dict(db_config, TESTING=True, SECRET_KEY='test'))
-    monkeypatch.setattr(dw_db, 'connect_db', lambda: _KeptOpen(conn))
+    # The app gets the test's connection; closing it after a request does
+    # nothing, so the test's transaction goes on.
+    monkeypatch.setattr(conn, 'close', lambda: None)
+    monkeypatch.setattr(dw_db, 'connect_db', lambda: conn)
     return app
 
 

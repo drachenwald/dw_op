@@ -6,12 +6,18 @@ import textwrap
 
 import sqlalchemy.exc
 from flask import Blueprint, current_app, flash, render_template, request
+from sqlalchemy import and_, case, or_, select
+from sqlalchemy.orm import aliased
 
 from dw_op import google_services
 from dw_op import db
 from dw_op.search import db_search_persona, normalize, stripped
+from dw_op.models import Award, AwardCategory, AwardType, Group, Person, Persona, Region
 
 bp = Blueprint('recommend', __name__)
+
+# Another persona of the same person.
+same_person = aliased(Persona, name='p2')
 
 
 REC_CSV_TRANS = str.maketrans({
@@ -29,9 +35,9 @@ def recommend():
 
  
   try:
-    award_types = db.query("SELECT id, category FROM award_categories")
+    award_types = db.query(select(AwardCategory.id, AwardCategory.category))
     data['award_types']=award_types
-    branches = db.query('SELECT DISTINCT id, name FROM groups WHERE accept_recommendations = 1')
+    branches = db.query(select(Group.id, Group.name).distinct().where(Group.accept_recommendations == True))  # noqa: E712
     data['branches'] = branches
     if request.method == 'POST':
         state = request.form.get('state', default=0, type=int)
@@ -74,28 +80,21 @@ def recommend():
             else:
                 data['persona_id']=persona_id
                 data['route']="route2"
-                data['persona'] = db.query_value('SELECT name FROM personae WHERE id =  :persona_id', persona_id=persona_id)
-                data['awards'] = db.query('SELECT award_types.name AS award, awards.date AS date, award_types.precedence AS precedence FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id JOIN awards ON p2.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id  WHERE p1.id = :persona_id ORDER BY awards.date, award_types.name', persona_id=persona_id)
-            unawards_query = '''SELECT award_types.id, award_types.name, CASE award_types.group_id WHEN 1 THEN 2 ELSE award_types.group_id END AS group_id, award_types.precedence, tooltip
-                                FROM award_types 
-                                    LEFT JOIN (SELECT award_types.id 
-                                               FROM personae AS p1 
-                                                    JOIN personae AS p2 ON p1.person_id = p2.person_id 
-                                                    JOIN awards ON p2.id = awards.persona_id 
-                                                    JOIN award_types ON awards.type_id = award_types.id WHERE p1.id = :persona_id) AS a ON award_types.id = a.id 
-                                WHERE (award_types.group_id IN :branch_ids 
-                                      AND (award_types.open = 1 OR award_types.open IS NULL) 
-                                      AND recommendable = 1
-                                      AND award_types.category_id in :categories OR (award_types.id = 1))
-                                      AND (a.id IS NULL OR repeatable = 1) -- don't recommend awards that the person already have unless they can be handed out multiple times
-                        		ORDER BY group_id, award_types.precedence, award_types.name'''
-            data['unawards_query']=unawards_query
+                data['persona'] = db.query(select(Persona.name).where(Persona.id == persona_id))[0][0]
+                data['awards'] = db.query(
+                    select(AwardType.name.label('award'), Award.date.label('date'), AwardType.precedence.label('precedence'))
+                    .select_from(Award)
+                    .join(same_person, Award.persona_id == same_person.id)
+                    .join(Persona, Persona.person_id == same_person.person_id)
+                    .join(Award.type)
+                    .where(Persona.id == persona_id)
+                    .order_by(Award.date, AwardType.name))
             # Branch ids are numbers; a choice of none fails here, as it did
             # when the list was written into the SQL as IN ().
             branch_ids = [int(b) for b in data['branch']]
             if not branch_ids:
                 raise ValueError('No branch chosen')
-            data['unawards'] = db.query(unawards_query, persona_id=persona_id, branch_ids=branch_ids, categories=data['award_types'])
+            data['unawards'] = db.query(awards_to_recommend(persona_id, branch_ids, data['award_types']))
             data['unawards'] = { g: list(gi) for g, gi in
                     itertools.groupby(data['unawards'], lambda x: x.group_id)
                 }
@@ -110,7 +109,7 @@ def recommend():
             #    has_goa = any(a[2] == 500 for a in data['awards'])
             #    data['unawards'][2] = [u for u in data['unawards'][2] if (not has_aoa or u[0] != 1) and (not has_goa or u[0] != 11)]
 
-            crowns = dict(db.query('SELECT id, name FROM groups WHERE id != 1 AND id IN :branch_ids', branch_ids=branch_ids))
+            crowns = dict(db.query(select(Group.id, Group.name).where(Group.id != 1, Group.id.in_(branch_ids))))
             data['sendto']=crowns
 
             state = 2
@@ -132,8 +131,11 @@ def recommend():
             
             person_id = None
             if (persona_id > 0):
-                (person_id, gender) = db.query('select person_id, pronouns from personae where id = :persona_id', persona_id=persona_id)[0]
-                person_rst = db.query('select surname, forename, r.name from people p left join regions r on p.region_id = r.id where p.id = :person_id', person_id=person_id)[0] 
+                (person_id, gender) = db.query(select(Persona.person_id, Persona.pronouns).where(Persona.id == persona_id))[0]
+                person_rst = db.query(
+                    select(Person.surname, Person.forename, Region.name)
+                    .outerjoin(Person.region)
+                    .where(Person.id == person_id))[0]
                 surname, forename, branch = person_rst
                 
             awards = request.form.getlist('awards[]', type=int)
@@ -148,12 +150,12 @@ def recommend():
             # A choice of no Crown fails here, as it did with IN ().
             if not crowns:
                 raise ValueError('No Crown chosen')
-            crown_names = [n.name for n in db.query('SELECT name FROM groups WHERE id IN :crowns', crowns=crowns)]
+            crown_names = [n.name for n in db.query(select(Group.name).where(Group.id.in_(crowns)))]
 
             award_names = "No awards selected"
             award_names_rst = ["no awards selected"]
             if (len(awards) > 0):
-                award_names_rst = [n.name for n in db.query('SELECT name FROM award_types WHERE id IN :awards', awards=awards)]
+                award_names_rst = [n.name for n in db.query(select(AwardType.name).where(AwardType.id.in_(awards)))]
                 award_names= ', '.join(award_names_rst)
 
             data = {
@@ -217,6 +219,38 @@ def recommend():
       return render_template('recommend_fail.html',data=data)
   data["hier"]="========================="
   return render_template('recommend_fail.html',data=data)
+
+
+def awards_to_recommend(persona_id, branch_ids, categories):
+    """Award types one can recommend persona_id for, from the chosen branches and categories.
+
+    Society awards (group 1) are listed with Drachenwald's (group 2). An
+    Award of Arms (id 1) is always offered. Awards the person already has
+    are left out, unless they can be given again.
+    """
+    received = (
+        select(AwardType.id)
+        .select_from(Persona)
+        .join(same_person, Persona.person_id == same_person.person_id)
+        .join(Award, same_person.id == Award.persona_id)
+        .join(Award.type)
+        .where(Persona.id == persona_id)
+        .subquery('a')
+    )
+    group_id = case((AwardType.group_id == 1, 2), else_=AwardType.group_id).label('group_id')
+    return (
+        select(AwardType.id, AwardType.name, group_id, AwardType.precedence, AwardType.tooltip)
+        .outerjoin(received, AwardType.id == received.c.id)
+        .where(
+            or_(
+                and_(AwardType.group_id.in_(branch_ids),
+                     or_(AwardType.open == 1, AwardType.open.is_(None)),
+                     AwardType.recommendable == True,  # noqa: E712
+                     AwardType.category_id.in_(categories)),
+                AwardType.id == 1),
+            or_(received.c.id.is_(None), AwardType.repeatable == True))  # noqa: E712
+        .order_by(group_id, AwardType.precedence, AwardType.name)
+    )
 
 
 def process_rec(body_vars, crowns, data, award_names_rst, persona_id, person_id):

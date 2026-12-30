@@ -1,4 +1,4 @@
-"""The recommend form, with the database and Google replaced by fakes."""
+"""The recommend form, on the sample data, with Google replaced by a fake."""
 
 import datetime
 
@@ -7,14 +7,7 @@ import pytest
 from dw_op import recommend
 
 
-def recommend_lists(db):
-    db.on('FROM award_categories', [(1, 'Arts & Sciences'), (2, 'Service')], columns='id category')
-    db.on('accept_recommendations = 1', [(2, 'Drachenwald'), (5, 'Nordmark')], columns='id name')
-
-
 def test_start_page(client, db):
-    recommend_lists(db)
-
     response = client.get('/recommend')
 
     assert response.status_code == 200
@@ -22,8 +15,6 @@ def test_start_page(client, db):
 
 
 def test_step_0_requires_a_persona(client, db):
-    recommend_lists(db)
-
     response = client.post('/recommend', data={'state': '0', 'persona': ' ', 'origin': 'recommend'})
 
     assert response.status_code == 200
@@ -31,76 +22,61 @@ def test_step_0_requires_a_persona(client, db):
 
 
 def test_step_0_searches_normalized_name(client, db):
-    recommend_lists(db)
-    db.on('p.search_name LIKE', [(70, 'Ælfwynn', 7, 'Old Name')], columns='id name person_id alt_names')
-
     response = client.post('/recommend', data={'state': '0', 'persona': 'Ælfwynn', 'origin': 'recommend'})
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert 'value="70"' in html
     assert '(also known as Old Name)' in html
-    assert 'Service' in html and 'Nordmark' in html
-    assert db.params_for('p.search_name LIKE') == [{'name': '%Aelfwynn%'}]
+    assert 'Service' in html and 'Nordmark' in html  # categories and branches to choose from
+    assert 'name="branch" type="checkbox" value="2"' in html
+    assert 'name="branch" type="checkbox" value="1"' not in html  # Society takes no recommendations
 
 
 def test_step_1_known_persona_lists_awards_to_recommend(client, db):
-    recommend_lists(db)
-    db.on('SELECT name FROM personae WHERE id', [('Aelfwynn',)])
-    db.on('WHERE p1.id = :persona_id ORDER BY', [('Award of Arms', '2020-05-01', 200)], columns='award date precedence')
-    db.on('AS a ON award_types.id = a.id', [(14, 'Order of the Panache', 2, 500, 'For arts')], columns='id name group_id precedence tooltip')
-    db.on('FROM groups WHERE id != 1', [(2, 'Drachenwald')])
-
     response = client.post('/recommend', data={'state': '1', 'persona': '70', 'type': ['1'], 'branch': ['2']})
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert '<h2>Aelfwynn</h2>' in html
     assert '<span>Award of Arms</span>' in html  # awards they already have
-    assert 'Order of the Panache' in html
-    assert 'id="crown_2"' in html
-    # Drachenwald (2) also brings in the SCA-level awards (1).
-    assert db.params_for('AS a ON award_types.id = a.id') == [{'persona_id': 70, 'branch_ids': [2, 1], 'categories': [1]}]
-    assert db.params_for('FROM groups WHERE id != 1') == [{'branch_ids': [2, 1]}]
+    assert 'id="award_14"' in html and 'For arts' in html  # Panache: Arts & Sciences
+    assert 'id="award_1"' not in html  # has it already, and it is not repeatable
+    assert 'id="crown_2"' in html and 'id="crown_1"' not in html
 
 
 def test_step_1_ignores_category_ids_that_are_not_numbers(client, db):
-    recommend_lists(db)
+    response = client.post('/recommend', data={'state': '1', 'unknown': 'New Person', 'type': ['1', 'x'], 'branch': ['2']})
 
-    client.post('/recommend', data={'state': '1', 'unknown': 'New Person', 'type': ['3', 'x'], 'branch': ['5']})
-
-    assert db.params_for('AS a ON award_types.id = a.id')[0]['categories'] == [3]
+    html = response.get_data(as_text=True)
+    assert 'id="award_14"' in html
+    assert 'id="award_1"' in html  # an Award of Arms is always offered to someone new
 
 
 def test_step_1_without_a_branch_goes_no_further(client, db):
-    recommend_lists(db)
-
     response = client.post('/recommend', data={'state': '1', 'unknown': 'New Person', 'type': ['1']})
 
     assert 'id="crown_' not in response.get_data(as_text=True)
-    assert db.params_for('AS a ON award_types.id = a.id') == []
+    assert 'id="award_' not in response.get_data(as_text=True)
 
 
 def test_step_1_unknown_persona(client, db):
-    recommend_lists(db)
-    db.on('FROM groups WHERE id != 1', [(5, 'Nordmark')])
-
     response = client.post('/recommend', data={'state': '1', 'unknown': 'New Person', 'type': ['1'], 'branch': ['5']})
 
     assert response.status_code == 200
-    assert '<h2>New Person</h2>' in response.get_data(as_text=True)
+    html = response.get_data(as_text=True)
+    assert '<h2>New Person</h2>' in html
+    assert 'id="crown_5"' in html
 
 
 def test_step_0_from_persona_page_looks_up_by_id(client, db):
     # The button on a persona page sends the persona id and origin=persona.
-    recommend_lists(db)
-    db.on('WHERE p.id =:id', [(70, 'Aelfwynn', 7, None)], columns='id name person_id alt_names')
-
-    response = client.post('/recommend', data={'state': '0', 'persona': '70', 'origin': 'persona'})
+    response = client.post('/recommend', data={'state': '0', 'persona': '71', 'origin': 'persona'})
 
     assert response.status_code == 200
-    assert 'value="70"' in response.get_data(as_text=True)
-    assert db.params_for('WHERE p.id =:id') == [{'id': '70'}]
+    html = response.get_data(as_text=True)
+    assert 'value="70"' in html  # the official persona of the same person
+    assert 'value="80"' not in html
 
 
 # Step 2: the email text, the sheet rows, and sending them on.
@@ -210,9 +186,6 @@ STEP_2_FORM = {
 
 
 def test_step_2_writes_to_sheets_and_emails_the_crowns(client, db, google):
-    recommend_lists(db)
-    db.on('SELECT name FROM groups WHERE id IN', [('Drachenwald',)], columns='name')
-    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)], columns='name')
 
     response = client.post('/recommend', data=dict(STEP_2_FORM, **{'crowns[]': ['2']}))
 
@@ -231,8 +204,6 @@ def test_step_2_writes_to_sheets_and_emails_the_crowns(client, db, google):
 
 
 def test_step_2_with_two_crowns_and_no_sheet_for_one(client, db, google):
-    recommend_lists(db)
-    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)], columns='name')
 
     response = client.post('/recommend', data=dict(STEP_2_FORM, **{'crowns[]': ['2', '5']}))
 
@@ -242,8 +213,6 @@ def test_step_2_with_two_crowns_and_no_sheet_for_one(client, db, google):
 
 
 def test_step_2_without_any_sheet_sends_email_only(client, db, google):
-    recommend_lists(db)
-    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)], columns='name')
 
     response = client.post('/recommend', data=dict(STEP_2_FORM, **{'crowns[]': ['5']}))
 
@@ -253,12 +222,7 @@ def test_step_2_without_any_sheet_sends_email_only(client, db, google):
 
 
 def test_step_2_known_persona_uses_their_pronouns_and_region(client, db, google):
-    recommend_lists(db)
-    db.on('select person_id, pronouns from personae', [(7, 'they/them')])
-    db.on('from people p left join regions', [('Smith', 'Ann', 'Insulae Draconis')])
-    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)], columns='name')
-
-    response = client.post('/recommend', data=dict(STEP_2_FORM, persona='Aelfwynn', persona_id='70', **{'crowns[]': ['2']}))
+    response = client.post('/recommend', data=dict(STEP_2_FORM, persona='Aelfric', persona_id='80', **{'crowns[]': ['2']}))
 
     assert response.status_code == 200
     body = google.sent[0]['body']
@@ -267,22 +231,16 @@ def test_step_2_known_persona_uses_their_pronouns_and_region(client, db, google)
 
 
 def test_step_2_without_a_crown_sends_nothing(client, db, google):
-    recommend_lists(db)
-
     response = client.post('/recommend', data=STEP_2_FORM)
 
     assert 'Recommendation of' not in response.get_data(as_text=True)
     assert google.appended == [] and google.sent == []
 
 
-def test_step_2_queries_use_named_parameters(client, db, google):
-    recommend_lists(db)
-    db.on('select person_id, pronouns from personae', [(7, 'they/them')])
-    db.on('from people p left join regions', [('Smith', 'Ann', 'Insulae Draconis')])
+def test_step_2_names_the_chosen_crowns_and_awards(client, db, google):
+    response = client.post('/recommend', data=dict(STEP_2_FORM, **{'awards[]': ['14', '1'], 'crowns[]': ['2', '5']}))
 
-    client.post('/recommend', data=dict(STEP_2_FORM, persona_id='70', **{'awards[]': ['14', '15'], 'crowns[]': ['2', '5']}))
-
-    assert db.params_for('select person_id, pronouns') == [{'persona_id': 70}]
-    assert db.params_for('left join regions') == [{'person_id': 7}]
-    assert db.params_for('SELECT name FROM groups WHERE id IN') == [{'crowns': [2, 5]}]
-    assert db.params_for('SELECT name FROM award_types WHERE id IN') == [{'awards': [14, 15]}]
+    assert response.status_code == 200
+    body = google.sent[0]['body']
+    awards = body.split('For the following awards: ')[1].split('\n')[0]
+    assert sorted(awards.split(', ')) == ['Award of Arms', 'Order of the Panache']

@@ -1,8 +1,13 @@
-"""MySQL/MariaDB connection, one per app context.
+"""Database connection, one per app context.
 
 Connections come from a SQLAlchemy engine, which keeps a pool of them.
 They are read-only: nothing the app does today writes to the database,
-so MariaDB refuses any statement that would.
+so the database refuses any statement that would.
+
+The database is MariaDB, from the DB_* settings, or whatever DB_URL
+names, such as sqlite:///op.sqlite.
+
+session() gives the request's ORM session, on the same connection.
 
 New code runs SQL with query() and query_value(), which take named
 parameters (:name). Code not yet moved over uses get_db().cursor() with
@@ -13,6 +18,9 @@ import threading
 
 from flask import current_app, g
 from sqlalchemy import URL, bindparam, create_engine, event, text
+from sqlalchemy.orm import Session
+
+from dw_op import collation
 
 _engine_lock = threading.Lock()
 
@@ -28,7 +36,7 @@ ENGINE_DEFAULTS = {
 
 def create_db_engine(config):
     settings = {key: config.get(key, default) for key, default in ENGINE_DEFAULTS.items()}
-    url = URL.create(
+    url = config.get('DB_URL') or URL.create(
         'mysql+mysqlconnector',
         username=config['DB_USER'],
         password=config['DB_PWD'],
@@ -46,16 +54,26 @@ def create_db_engine(config):
         pool_recycle=settings['DB_POOL_RECYCLE'],
         echo=settings['DB_ECHO'],
     )
-    event.listen(engine, 'connect', _set_read_only)
+    collation.install(engine)
+    event.listen(engine, 'connect', _read_only_hook(READ_ONLY[engine.dialect.name]))
     return engine
 
 
-def _set_read_only(dbapi_connection, connection_record):
+READ_ONLY = {
+    'mysql': 'SET SESSION TRANSACTION READ ONLY',  # MySQL and MariaDB
+    'sqlite': 'PRAGMA query_only = ON',
+    'postgresql': 'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY',
+}
+
+
+def _read_only_hook(statement):
     # Runs for every new connection, also those the pool opens to replace
     # one the server closed.
-    cursor = dbapi_connection.cursor()
-    cursor.execute('SET SESSION TRANSACTION READ ONLY')
-    cursor.close()
+    def set_read_only(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute(statement)
+        cursor.close()
+    return set_read_only
 
 
 def get_engine():
@@ -88,6 +106,14 @@ def get_db():
     return get_conn().connection
 
 
+def session():
+    """The request's ORM session, on the request's connection."""
+    s = getattr(g, '_session', None)
+    if s is None:
+        s = g._session = Session(bind=get_conn())
+    return s
+
+
 def query(sql, **params):
     """Run sql with named parameters; returns the rows.
 
@@ -115,6 +141,9 @@ def query_value(sql, **params):
 
 def close_db(exception):
     # Hands the connection back to the pool.
+    s = g.pop('_session', None)
+    if s is not None:
+        s.close()
     db = getattr(g, '_database', None)
     if db is not None:
         db.close()

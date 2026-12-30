@@ -4,11 +4,44 @@ import itertools
 from urllib.parse import unquote
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
+from sqlalchemy import and_, func, select
+from sqlalchemy.orm import aliased
 
 from dw_op import db
+from dw_op.models import Award, AwardType, Crown, Event, Person, Persona, Region, Reign, Title
 from dw_op.search import search_modern, search_persona, stripped, throw_if
 
 bp = Blueprint('public', __name__)
+
+# The persona whose name is shown for an award: the official one of the
+# same person, whichever persona received it.
+current = aliased(Persona, name='cur')
+# Another persona of the same person, as in "all awards of this person".
+same_person = aliased(Persona, name='p2')
+
+MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July',
+          'August', 'September', 'October', 'November', 'December')
+
+
+def award_rows(name_of=Persona, crown_required=False):
+    """Award rows as the award tables show them: persona, award, date, crown, event.
+
+    The persona column is name_of's name; joined to the award's persona
+    when it is an alias. Without crown_required, awards without a crown
+    are included, with no crown name.
+    """
+    query = (
+        select(name_of.name.label('persona'), AwardType.name.label('award'), Award.date.label('date'),
+               Crown.name.label('crown'), Event.name.label('event'))
+        .select_from(Persona)
+        .join(Award, Award.persona_id == Persona.id)
+        .join(Award.type)
+        .join(Award.event)
+    )
+    query = query.join(Award.crown) if crown_required else query.outerjoin(Award.crown)
+    if name_of is current:
+        query = query.join(current, current.person_id == Persona.person_id).where(current.official == 1)
+    return query
 
 
 @bp.route('/')
@@ -26,68 +59,72 @@ def privacy():
     )
 
 # FIXME: always display with most recent name
-# FIXME: clean up queries
 
 @bp.route('/persona/<name>', methods=['GET'])
 def persona(name):
-    import urllib.parse
-    uname = urllib.parse.unquote(name)
-    q = """SELECT people.id, 
-		people.surname IS NOT NULL OR people.forename IS NOT NULL, 
-		regions.name, 
-		people.blazon, 
-		people.emblazon,
-		if(display_pronouns, pronouns, "") as pronouns,
-		if(display_title, title, "") as title,
-		if(consent = "Same page", concat(people.forename , " " , people.surname), "")  as mod_name,
-		consent = "Same page" as show_mod
-	FROM personae 
-		JOIN people ON personae.person_id = people.id 
-		JOIN regions ON people.region_id = regions.id 
-		LEFT JOIN titles on personae.id = titles.persona_id
-					and titles.main = True
-	WHERE personae.name = :name"""
-    person_id, has_modname, region, blazon, emblazon, pronouns, title, mod_name, show_mod = db.query(q, name=uname)[0]
+    uname = unquote(name)
+    s = db.session()
 
-    official_id, official_name = db.query('SELECT id, name FROM personae WHERE person_id = :person_id AND official = 1', person_id=person_id)[0];
+    rows = s.execute(
+        select(Persona, Person, Region.name, Title)
+        .join(Persona.person)
+        .join(Person.region)
+        .outerjoin(Title, and_(Title.persona_id == Persona.id, Title.main == True))  # noqa: E712
+        .where(Persona.name == uname)
+    ).all()
+    persona, person, region, main_title = rows[0]
 
-    other = db.query('SELECT name FROM personae WHERE person_id = :person_id AND id != :official_id ORDER BY id desc', person_id=person_id, official_id=official_id);
-    if other:
-        other = [f.name for f in other]
+    official = s.scalars(select(Persona).where(Persona.person_id == person.id, Persona.official == 1)).all()[0]
+    other = [p.name for p in s.scalars(
+        select(Persona).where(Persona.person_id == person.id, Persona.id != official.id).order_by(Persona.id.desc()))]
+    alt_titles = [t.title for t in s.scalars(
+        select(Title).where(Title.persona_id == official.id,
+                            func.coalesce(Title.main, False) != True,  # noqa: E712
+                            func.coalesce(Title.display_title, False) == True)  # noqa: E712
+        .order_by(Title.id))]
 
-    #alt_titles = db.query("select alt from alts where person_id = :person_id", person_id=person_id)
-    #if alt_titles:
-    #    alt_titles = [f[0] for f in alt_titles]	
+    show_mod = person.consent == 'same page'
+    mod_name = ''
+    if show_mod:
+        # As concat() did: no name when a part is missing.
+        mod_name = None if None in (person.forename, person.surname) else '%s %s' % (person.forename, person.surname)
 
-    alt_titles = db.query("select title from titles where persona_id = :persona_id and COALESCE(main,0) !=1 and coalesce(display_title,0) order by id asc", persona_id=official_id)
-    if alt_titles:
-        alt_titles = [f.title for f in alt_titles]	
-    
-    #alt_titles = ["select title from titles where persona_id = :persona_id and COALESCE(main,0) !=1 and coalesce(display_title,0)", {"persona_id": official_id}]
-
+    emblazon = person.emblazon
     if emblazon:
         emblazon = url_for('static', filename='images/arms/' + emblazon)
 
-    awards = db.query('SELECT DISTINCT p2.name AS persona, award_types.name AS award, awards.date AS date, crowns.name AS crown, events.name AS event, award_types.precedence AS precedence FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id JOIN awards ON p2.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id JOIN events ON awards.event_id = events.id LEFT OUTER JOIN crowns ON awards.crown_id = crowns.id WHERE p1.name = :name ORDER BY awards.date, award_types.name', name=uname)
-    highest= db.query('SELECT DISTINCT p2.name AS persona, award_types.name AS award, awards.date AS date, crowns.name AS crown, events.name AS event, award_types.precedence AS precedence FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id JOIN awards ON p2.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id JOIN events ON awards.event_id = events.id LEFT OUTER JOIN crowns ON awards.crown_id = crowns.id WHERE p1.name = :name ORDER BY award_types.precedence desc, awards.date Limit 1', name=uname)
+    awards_of_person = (
+        select(same_person.name.label('persona'), AwardType.name.label('award'), Award.date.label('date'),
+               Crown.name.label('crown'), Event.name.label('event'), AwardType.precedence.label('precedence'))
+        .distinct()
+        .select_from(Persona)
+        .join(same_person, same_person.person_id == Persona.person_id)
+        .join(Award, Award.persona_id == same_person.id)
+        .join(Award.type)
+        .join(Award.event)
+        .outerjoin(Award.crown)
+        .where(Persona.name == uname)
+    )
+    awards = db.query(awards_of_person.order_by(Award.date, AwardType.name))
+    highest = db.query(awards_of_person.order_by(AwardType.precedence.desc(), Award.date).limit(1))
 
     return render_template(
         'persona.html',
-        name=official_name,
+        name=official.name,
         other=other,
         region=region,
-        has_modname=has_modname,
-        blazon=blazon,
+        has_modname=person.surname is not None or person.forename is not None,
+        blazon=person.blazon,
         emblazon=emblazon,
         awards=awards,
-        persona_id=official_id,
+        persona_id=official.id,
         arms_path=emblazon,
         highest=highest,
-	pronouns=pronouns,
-        title=title,
-	alt_titles=alt_titles,
-	mod_name=mod_name,
-	show_mod=show_mod
+        pronouns=persona.pronouns if persona.display_pronouns else '',
+        title=main_title.title if main_title and main_title.display_title else '',
+        alt_titles=alt_titles,
+        mod_name=mod_name,
+        show_mod=show_mod
     )
 
 
@@ -95,9 +132,19 @@ def persona(name):
 
 @bp.route('/person/<surname>/<forename>', methods=['GET'])
 def person(surname, forename):
-
-    awards = db.query('SELECT award_types.name AS award, awards.date AS date, crowns.name AS crown, events.name AS event FROM awards JOIN personae ON awards.persona_id = personae.id JOIN people ON personae.person_id = people.id JOIN award_types ON awards.type_id = award_types.id JOIN events ON awards.event_id = events.id LEFT OUTER JOIN crowns ON awards.crown_id = crowns.id WHERE people.surname = :surname AND people.forename = :forename ORDER BY awards.date, award_types.name', surname=unquote(surname), forename=unquote(forename))
-    highest = db.query('SELECT award_types.name AS award, awards.date AS date, crowns.name AS crown, events.name AS event FROM awards JOIN personae ON awards.persona_id = personae.id JOIN people ON personae.person_id = people.id JOIN award_types ON awards.type_id = award_types.id JOIN events ON awards.event_id = events.id LEFT OUTER JOIN crowns ON awards.crown_id = crowns.id WHERE people.surname = :surname AND people.forename = :forename ORDER BY award_types.precedence desc, awards.date Limit 1', surname=unquote(surname), forename=unquote(forename))
+    rows = (
+        select(AwardType.name.label('award'), Award.date.label('date'), Crown.name.label('crown'),
+               Event.name.label('event'))
+        .select_from(Award)
+        .join(Award.persona)
+        .join(Persona.person)
+        .join(Award.type)
+        .join(Award.event)
+        .outerjoin(Award.crown)
+        .where(Person.surname == unquote(surname), Person.forename == unquote(forename))
+    )
+    awards = db.query(rows.order_by(Award.date, AwardType.name))
+    highest = db.query(rows.order_by(AwardType.precedence.desc(), Award.date).limit(1))
 
     return render_template(
         'person.html',
@@ -108,8 +155,6 @@ def person(surname, forename):
     )
 
 
-# TODO: add checkbox for name when given vs name last used?
-
 # The award groups on the awards page, as the template names them.
 AWARD_GROUPS = {
     'awards_sca': 1, 'awards_dw': 2, 'awards_id': 27, 'awards_nm': 3, 'awards_aa': 4,
@@ -117,13 +162,16 @@ AWARD_GROUPS = {
 }
 
 
+# TODO: add checkbox for name when given vs name last used?
+
 @bp.route('/awards', methods=['GET', 'POST'])
 def awards():
     results = None
 
     award_types = db.query(
-        'SELECT id, name, group_id FROM award_types WHERE group_id IN :groups ORDER BY name',
-        groups=list(AWARD_GROUPS.values()))
+        select(AwardType.id, AwardType.name, AwardType.group_id)
+        .where(AwardType.group_id.in_(AWARD_GROUPS.values()))
+        .order_by(AwardType.name, AwardType.id))  # by id where names are the same
     lists = {key: [t for t in award_types if t.group_id == group] for key, group in AWARD_GROUPS.items()}
 
     if request.method == 'POST':
@@ -132,7 +180,10 @@ def awards():
             flash('Please choose at least one award type.', 'info')
             results = list()
         else:
-            results = db.query('SELECT cur.name AS persona, award_types.name AS award, awards.date AS date, crowns.name AS crown, events.name AS event FROM awards JOIN personae ON awards.persona_id = personae.id JOIN award_types ON awards.type_id = award_types.id JOIN events ON awards.event_id = events.id LEFT OUTER JOIN crowns ON awards.crown_id = crowns.id JOIN personae AS cur ON personae.person_id = cur.person_id WHERE award_types.id IN :type_ids AND cur.official = 1 ORDER BY awards.date, personae.name, award_types.name', type_ids=a_ids)
+            results = db.query(
+                award_rows(current)
+                .where(AwardType.id.in_(a_ids))
+                .order_by(Award.date, Persona.name, AwardType.name))
 
     return render_template(
         'awards.html',
@@ -145,9 +196,11 @@ def awards():
 def date():
     begin = request.args['begin'].strip()
     end = request.args['end'].strip()
-    results = None
 
-    results = db.query('SELECT personae.name AS persona, award_types.name AS award, awards.date AS date, crowns.name AS crown, events.name AS event FROM personae JOIN awards ON personae.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id JOIN events ON awards.event_id = events.id LEFT OUTER JOIN crowns ON awards.crown_id = crowns.id WHERE date(:begin) <= date(awards.date) AND date(awards.date) <= date(:end) ORDER BY awards.date, personae.name, award_types.name', begin=begin, end=end)
+    results = db.query(
+        award_rows()
+        .where(func.date(begin) <= func.date(Award.date), func.date(Award.date) <= func.date(end))
+        .order_by(Award.date, Persona.name, AwardType.name))
 
     return render_template(
         'date.html',
@@ -160,9 +213,11 @@ def date():
 @bp.route('/award', methods=['GET'])
 def award():
     award = request.args['award'].strip()
-    results = None
 
-    results = db.query('SELECT cur.name AS persona, award_types.name AS award, awards.date AS date, crowns.name AS crown, events.name AS event FROM personae JOIN awards ON personae.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id JOIN events ON awards.event_id = events.id LEFT OUTER JOIN crowns ON awards.crown_id = crowns.id JOIN personae AS cur ON personae.person_id = cur.person_id WHERE award_types.name LIKE :award AND cur.official = 1 ORDER BY awards.date, personae.name, award_types.name', award='%{}%'.format(award))
+    results = db.query(
+        award_rows(current)
+        .where(AwardType.name.ilike('%{}%'.format(award)))
+        .order_by(Award.date, Persona.name, AwardType.name))
 
     return render_template(
         'award.html',
@@ -174,12 +229,12 @@ def award():
 @bp.route('/crown', methods=['GET'])
 def crown():
     crown_id = request.args['crown_id']
-    results = None
 
-
-    crown = db.query_value('SELECT name FROM crowns WHERE id = :crown_id', crown_id=crown_id)
-
-    results = db.query('SELECT personae.name AS persona, award_types.name AS award, awards.date AS date, crowns.name AS crown, events.name AS event FROM personae JOIN awards ON personae.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id JOIN events ON awards.event_id = events.id JOIN crowns ON awards.crown_id = crowns.id WHERE crowns.id = :crown_id ORDER BY awards.date, personae.name, award_types.name', crown_id=crown_id)
+    crown = db.query(select(Crown.name).where(Crown.id == crown_id))[0][0]
+    results = db.query(
+        award_rows(crown_required=True)
+        .where(Crown.id == crown_id)
+        .order_by(Award.date, Persona.name, AwardType.name))
 
     return render_template(
         'crown.html',
@@ -188,8 +243,6 @@ def crown():
     )
 
 
-# FIXME: simplify query?
-
 @bp.route('/op', methods=['GET', 'POST'])
 def op():
     headers = None
@@ -197,7 +250,7 @@ def op():
 
     if request.method == 'POST':
         min_precedence = int(request.form['precedence'].strip())
-        results = db.query('SELECT DISTINCT cur.name AS persona, awards.date AS date, award_types.precedence AS precedence FROM awards JOIN personae ON awards.persona_id = personae.id JOIN award_types ON awards.type_id = award_types.id LEFT JOIN (SELECT personae.person_id, award_types.precedence FROM awards JOIN personae ON awards.persona_id = personae.id JOIN award_types ON awards.type_id = award_types.id) AS pjoin ON personae.person_id = pjoin.person_id AND award_types.precedence < pjoin.precedence LEFT JOIN (SELECT personae.person_id, awards.date, award_types.precedence FROM awards JOIN personae ON awards.persona_id = personae.id JOIN award_types ON awards.type_id = award_types.id) AS djoin ON personae.person_id = djoin.person_id AND award_types.precedence = djoin.precedence AND awards.date > djoin.date JOIN personae AS cur ON personae.person_id = cur.person_id WHERE pjoin.precedence IS NULL AND djoin.date IS NULL AND award_types.precedence >= :min_precedence AND cur.official = 1 ORDER BY award_types.precedence DESC, awards.date, cur.name', min_precedence=min_precedence)
+        results = db.query(order_of_precedence(min_precedence))
 
         headers = {
             1000: 'Duchy',
@@ -221,10 +274,45 @@ def op():
     )
 
 
+def order_of_precedence(min_precedence):
+    """Each person's highest award at or above min_precedence, earliest first.
+
+    A person is listed once, under their highest award; among several
+    awards of that precedence, the first one given counts.
+    """
+    def awards_by_person(*columns):
+        return select(Persona.person_id, *columns).select_from(Award).join(Award.persona).join(Award.type)
+    higher = awards_by_person(AwardType.precedence).subquery('pjoin')
+    earlier = awards_by_person(Award.date, AwardType.precedence).subquery('djoin')
+
+    return (
+        select(current.name.label('persona'), Award.date.label('date'), AwardType.precedence.label('precedence'))
+        .distinct()
+        .select_from(Award)
+        .join(Award.persona)
+        .join(Award.type)
+        .outerjoin(higher, and_(Persona.person_id == higher.c.person_id,
+                                AwardType.precedence < higher.c.precedence))
+        .outerjoin(earlier, and_(Persona.person_id == earlier.c.person_id,
+                                 AwardType.precedence == earlier.c.precedence,
+                                 Award.date > earlier.c.date))
+        .join(current, current.person_id == Persona.person_id)
+        .where(higher.c.precedence.is_(None), earlier.c.date.is_(None),
+               AwardType.precedence >= min_precedence, current.official == 1)
+        .order_by(AwardType.precedence.desc(), Award.date, current.name)
+    )
+
+
+# Drachenwald became a kingdom on this day; reigns before it were of the principality.
+KINGDOM_SINCE = '1993-06-05'
+
+
 @bp.route('/reigns', methods=['GET'])
 def reigns():
-    principality = db.query("SELECT CONCAT(sov1, ' and ', sov2) AS sovereigns, begin, end FROM reigns WHERE date(begin) < date('1993-06-05') ORDER BY begin")
-    kingdom = db.query("SELECT CONCAT(sov1, ' and ', sov2) AS sovereigns, begin, end FROM reigns WHERE date(begin) >= date('1993-06-05') ORDER BY begin")
+    s = db.session()
+    began = func.date(Reign.begin)
+    principality = s.scalars(select(Reign).where(began < func.date(KINGDOM_SINCE)).order_by(Reign.begin)).all()
+    kingdom = s.scalars(select(Reign).where(began >= func.date(KINGDOM_SINCE)).order_by(Reign.begin)).all()
 
     return render_template(
         'reigns.html',
@@ -237,7 +325,12 @@ def reigns():
 
 @bp.route('/armorial', methods=['GET'])
 def armorial():
-    results = db.query('SELECT personae.name, people.emblazon FROM people JOIN personae ON personae.person_id = people.id WHERE people.emblazon IS NOT NULL AND people.emblazon != \'\' AND personae.official = 1 ORDER BY personae.name')
+    results = db.query(
+        select(Persona.name, Person.emblazon)
+        .select_from(Person)
+        .join(Person.personae)
+        .where(Person.emblazon.is_not(None), Person.emblazon != '', Persona.official == 1)
+        .order_by(Persona.name))
 
     return render_template(
         'armorial.html',
@@ -247,17 +340,15 @@ def armorial():
 
 
 def get_crowns_list():
-    return db.query('SELECT id, name FROM crowns ORDER BY name')
+    return db.query(select(Crown.id, Crown.name).order_by(Crown.name))
+
 
 def get_last_updated():
-    # https://dev.mysql.com/doc/refman/8.0/en/date-and-time-functions.html#function_date-format
-    date_format = '%d %M %Y' # https://dev.mysql.com/doc/refman/8.0/en/date-and-time-functions.html#function_date-format
-    other = db.query_value('SELECT DATE_FORMAT(max(last_updated), \'%s\') FROM awards WHERE last_updated IS NOT NULL' % date_format)
-
-    if other:
-       return other
-    else:
+    last = db.query(select(func.max(Award.last_updated)))[0][0]
+    if last is None:
         return "unknown date"
+    # As MySQL's DATE_FORMAT(..., '%d %M %Y') wrote it, whatever the locale.
+    return '%02d %s %d' % (last.day, MONTHS[last.month - 1], last.year)
 
 
 @bp.route('/search', methods=['GET', 'POST'])

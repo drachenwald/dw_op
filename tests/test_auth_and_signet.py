@@ -43,13 +43,11 @@ def test_backlog_needs_login(client):
 
 
 def test_backlog(logged_in, db):
-    db.on('scroll_status_id != 4', [('Aelfwynn', 'Award of Arms', 'Erik & Ingrid', '2020-05-01', 'Coronation', 'Assigned', 'Anna Scribe')], columns='persona award crown date event status scribe')
+    html = logged_in.get('/signet/backlog').get_data(as_text=True)
 
-    response = logged_in.get('/signet/backlog')
-
-    assert response.status_code == 200
-    assert 'Anna Scribe' in response.get_data(as_text=True)
-    assert db.params_for('scroll_status_id != 4') == [{}]
+    assert 'Anna Scribe' in html and 'Assigned' in html
+    assert 'Duke Bjorn' not in html  # scroll done
+    assert 'Aelfric' not in html  # no scribe
 
 
 def test_signet_editor_page_renders(logged_in):

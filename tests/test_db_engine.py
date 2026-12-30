@@ -1,8 +1,11 @@
 """The engine's settings come from the config, with defaults."""
 
 import pytest
+import sqlalchemy.exc
+from sqlalchemy import create_engine, text
 
-from dw_op import db
+from dw_op import collation, db
+from dw_op.models import Base
 
 CONFIG = {'DB_USER': 'op', 'DB_PWD': 'op', 'DB_HOST': 'db', 'DB_DATABASE': 'drachdb'}
 
@@ -53,3 +56,14 @@ def test_repo_config_reads_env_vars(monkeypatch, env, key, value):
 
     assert app.config.get(key, db.ENGINE_DEFAULTS[key]) == value
     assert settings_of(db.create_db_engine(app.config))[key] == value
+
+
+def test_db_url_runs_on_another_database_read_only(tmp_path):
+    url = 'sqlite:///%s' % (tmp_path / 'op.sqlite')
+    Base.metadata.create_all(collation.install(create_engine(url)))
+    engine = db.create_db_engine(dict(CONFIG, DB_URL=url))
+
+    with engine.connect() as conn:
+        assert conn.execute(text('SELECT count(*) FROM personae')).scalar() == 0
+        with pytest.raises(sqlalchemy.exc.OperationalError, match='readonly'):
+            conn.execute(text("INSERT INTO regions (id, name) VALUES (1, 'x')"))

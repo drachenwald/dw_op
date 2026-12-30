@@ -1,9 +1,7 @@
-"""/healthz, with the fake database."""
+"""/healthz, on the test database."""
 
 
 def test_ok_when_the_database_answers(client, db):
-    db.on('SELECT 1', [(1,)])
-
     response = client.get('/healthz')
 
     assert response.status_code == 200
@@ -24,6 +22,4 @@ def test_unavailable_without_saying_why(client, monkeypatch):
 
 
 def test_needs_no_login(client, db):
-    db.on('SELECT 1', [(1,)])
-
     assert client.get('/healthz').status_code == 200

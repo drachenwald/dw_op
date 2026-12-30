@@ -4,9 +4,11 @@ import itertools
 import unicodedata
 
 from flask import redirect, render_template, url_for
-from sqlalchemy import column, select, table
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import aliased
 
 from dw_op import db
+from dw_op.models import LISTED, Person, Persona
 
 
 class FormError(Exception):
@@ -15,22 +17,16 @@ class FormError(Exception):
     self.message = message
 
 
-people = table('people', column('id'), column('surname'), column('forename'), column('consent'))
-
-# People who agreed to be listed by their modern name.
-LISTED = ('seperate pages', 'same page')
-
-
 def search_modern(surname, forename):
     query = (
-        select(people.c.id, people.c.surname, people.c.forename)
-        .where(people.c.consent.in_(LISTED))
-        .order_by(people.c.surname, people.c.forename)
+        select(Person.id, Person.surname, Person.forename)
+        .where(Person.consent.in_(LISTED))
+        .order_by(Person.surname, Person.forename)
     )
     if surname:
-        query = query.where(people.c.surname.like('%{}%'.format(surname)))
+        query = query.where(Person.surname.ilike('%{}%'.format(surname)))
     if forename or not surname:
-        query = query.where(people.c.forename.like('%{}%'.format(forename)))
+        query = query.where(Person.forename.ilike('%{}%'.format(forename)))
 
     matches = db.query(query)
 
@@ -65,8 +61,14 @@ def normalize(s):
 
 def match_persona(name):
     sname = normalize(name)
+    p1, p2 = aliased(Persona, name='p1'), aliased(Persona, name='p2')
 
-    rows = db.query('SELECT p2.id, p2.name, p1.person_id, p2.official FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id WHERE p1.search_name LIKE :name ORDER BY p1.person_id, p2.official DESC, p2.name', name='%{}%'.format(sname))
+    rows = db.query(
+        select(p2.id, p2.name, p1.person_id, p2.official)
+        .select_from(p1)
+        .join(p2, p1.person_id == p2.person_id)
+        .where(p1.search_name.ilike('%{}%'.format(sname)))
+        .order_by(p1.person_id, p2.official.desc(), p2.name))
 
     results = [[i.name for i in gi] for _, gi in itertools.groupby(rows, lambda r: r.person_id)]
     # sort name groups by their header name
@@ -74,27 +76,32 @@ def match_persona(name):
 
     return results
 
+
 def db_search_persona(name):
-    if(name.isnumeric()):
-        return db.query("""SELECT DISTINCT p_full.id, p_full.name, p_full.person_id, alt_names
-FROM personae p
-	LEFT JOIN (SELECT p1.person_id, p1.id, group_concat(p2.name SEPARATOR ', ') AS alt_names, p1.name
-			FROM personae AS p1
-					LEFT JOIN personae AS p2 ON p1.person_id = p2.person_id AND p2.official = 0
-			WHERE p1.official = 1
-			GROUP BY p1.id) AS p_full
-			ON p.person_id = p_full.person_id
-WHERE p.id =:id ORDER BY p_full.name""", id=name)
+    """Official personae matching name (or with that persona id), with their other names."""
+    p, p1, p2 = aliased(Persona, name='p'), aliased(Persona, name='p1'), aliased(Persona, name='p2')
+    p_full = (
+        select(p1.person_id, p1.id, func.aggregate_strings(p2.name, ', ').label('alt_names'), p1.name)
+        .select_from(p1)
+        .outerjoin(p2, and_(p1.person_id == p2.person_id, p2.official == 0))
+        .where(p1.official == 1)
+        .group_by(p1.id, p1.person_id, p1.name)
+        .subquery('p_full')
+    )
+    query = (
+        select(p_full.c.id, p_full.c.name, p_full.c.person_id, p_full.c.alt_names)
+        .distinct()
+        .select_from(p)
+        .outerjoin(p_full, p.person_id == p_full.c.person_id)
+        .order_by(p_full.c.name)
+    )
+    if name.isnumeric():
+        query = query.where(p.id == name)
     else:
-        return db.query("""SELECT DISTINCT p_full.id, p_full.name, p_full.person_id, alt_names
-FROM personae p
-	LEFT JOIN (SELECT p1.person_id, p1.id, group_concat(p2.name SEPARATOR ', ') AS alt_names, p1.name
-			FROM personae AS p1
-					LEFT JOIN personae AS p2 ON p1.person_id = p2.person_id AND p2.official = 0
-			WHERE p1.official = 1
-			GROUP BY p1.id) AS p_full
-			ON p.person_id = p_full.person_id
-WHERE p.name LIKE :name OR p.search_name LIKE :name ORDER BY p_full.name""", name='%{}%'.format(name))
+        pattern = '%{}%'.format(name)
+        query = query.where(or_(p.name.ilike(pattern), p.search_name.ilike(pattern)))
+    return db.query(query)
+
 
 def search_persona(persona):
     #matches = match_persona(persona)
