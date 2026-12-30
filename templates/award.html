@@ -23,11 +23,11 @@
       <tbody>
         {% for i in results -%}
         <tr>
-          <td><a href="{{ url_for('persona', name=i[0]) }}">{{i[0]}}</a></td>
-          <td>{{i[1]}}</td>
-          <td>{{i[2]}}</td>
-          <td>{{i[3]}}</td>
-          <td>{{i[4]}}</td>
+          <td><a href="{{ url_for('public.persona', name=i.persona) }}">{{i.persona}}</a></td>
+          <td>{{i.award}}</td>
+          <td>{{i.date}}</td>
+          <td>{{i.crown}}</td>
+          <td>{{i.event}}</td>
         </tr>
         {% endfor %}
       </tbody>

@@ -43,7 +43,7 @@
           <select id="crown" name="crown" class="form-select">
             <option value="" selected>Select a reign</option>
               {% for i in crowns %}
-                <option value="{{i[0]}}">{{i[1]}}</option>
+                <option value="{{i.id}}">{{i.name}}</option>
               {% endfor %}
           </select>
         </div>

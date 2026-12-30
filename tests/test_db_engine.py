@@ -1,0 +1,55 @@
+"""The engine's settings come from the config, with defaults."""
+
+import pytest
+
+from dw_op import db
+
+CONFIG = {'DB_USER': 'op', 'DB_PWD': 'op', 'DB_HOST': 'db', 'DB_DATABASE': 'drachdb'}
+
+
+def settings_of(engine):
+    pool = engine.pool
+    return {
+        'DB_POOL_SIZE': pool.size(),
+        'DB_MAX_OVERFLOW': pool._max_overflow,
+        'DB_POOL_TIMEOUT': pool._timeout,
+        'DB_POOL_RECYCLE': pool._recycle,
+        'DB_ECHO': bool(engine.echo),
+    }
+
+
+def test_defaults_when_the_config_sets_nothing():
+    # As with the production config.py, which has none of these keys.
+    engine = db.create_db_engine(CONFIG)
+
+    assert settings_of(engine) == db.ENGINE_DEFAULTS
+    assert engine.pool._pre_ping
+
+
+def test_config_overrides_the_defaults():
+    chosen = {'DB_POOL_SIZE': 2, 'DB_MAX_OVERFLOW': 0, 'DB_POOL_TIMEOUT': 5, 'DB_POOL_RECYCLE': 600, 'DB_ECHO': True}
+
+    engine = db.create_db_engine(dict(CONFIG, **chosen))
+
+    assert settings_of(engine) == chosen
+
+
+@pytest.mark.parametrize('env, key, value', [
+    ({}, 'DB_ECHO', False),
+    ({'DW_OP_DB_ECHO': '1'}, 'DB_ECHO', True),
+    ({'DW_OP_DB_POOL_SIZE': '3'}, 'DB_POOL_SIZE', 3),
+    ({'DW_OP_DB_POOL_RECYCLE': '900'}, 'DB_POOL_RECYCLE', 900),
+])
+def test_repo_config_reads_env_vars(monkeypatch, env, key, value):
+    from dw_op import create_app
+    for name in ('DW_OP_DB_ECHO', 'DW_OP_DB_POOL_SIZE', 'DW_OP_DB_MAX_OVERFLOW',
+                 'DW_OP_DB_POOL_TIMEOUT', 'DW_OP_DB_POOL_RECYCLE'):
+        monkeypatch.delenv(name, raising=False)
+    for name, v in env.items():
+        monkeypatch.setenv(name, v)
+    monkeypatch.delenv('DW_OP_CONFIG', raising=False)
+
+    app = create_app()
+
+    assert app.config.get(key, db.ENGINE_DEFAULTS[key]) == value
+    assert settings_of(db.create_db_engine(app.config))[key] == value

@@ -47,6 +47,38 @@ export FLASK_DEBUG=true
 flask run
 ```
 
+#### Code layout and tests
+
+The app lives in the `dw_op` package. `dw_op.create_app()` builds it, and
+`viewer.py` only calls that, so `viewer:app` stays the entry point. Config is
+read from `config.py` in the repo root, or from the file named by the
+`DW_OP_CONFIG` environment variable.
+
+The database connection pool can be tuned in the config with `DB_POOL_SIZE`,
+`DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT` and `DB_POOL_RECYCLE`; `dw_op/db.py` has the
+defaults, used when they are not set. The `config.py` here reads them from
+`DW_OP_DB_POOL_SIZE` and so on. `DW_OP_DB_ECHO=1` logs every SQL statement the
+app runs, for debugging.
+
+```shell
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests in `tests/integration` run the app's SQL against MariaDB. They are
+skipped unless `DW_OP_TEST_DB_HOST` is set, and need a database loaded from
+`sql-init/`, such as the one `docker-compose up` starts:
+
+```shell
+DW_OP_TEST_DB_HOST=127.0.0.1 DW_OP_TEST_DB_PORT=3306 pytest tests/integration
+```
+
+Each test runs in a transaction that is rolled back, so the database is left
+as it was.
+
+`tests/integration/test_query_counts.py` fixes how many SQL statements each page
+runs. If a change adds a query on purpose, update the number there.
+
 
 ## Local docker
 
@@ -163,6 +195,9 @@ Production runs at https://op.drachenwald.org/ on the Drachenwald VPS, from the
 - The `Dockerfile` builds the production image (gunicorn serving `viewer:app`). The
   GitHub Actions workflow publishes it to `ghcr.io/drachenwald/dw_op:main` on every push to
   `main`. `docker-compose.yml` and `sql-init/` in this repo are for local development only.
+- `/healthz` answers `200 ok` when the app can reach its database, and `503 unavailable`
+  when it can't. The image's `HEALTHCHECK` uses it, so `docker ps` shows the container as
+  `healthy` or `unhealthy`.
 - The database is MariaDB, in its own container (`op-db` in dw-docker).
 - The production `config.py` (database password file, users, Google service account key,
   crown emails and sheets) is not in this repo or the image. dw-docker mounts it over

@@ -4,6 +4,17 @@ DB_USER = os.getenv('DW_OP_DB_USER', 'op')
 DB_PWD = os.getenv('DW_OP_DB_PWD', 'op')
 DB_DATABASE = os.getenv('DW_OP_DB_DATABASE', 'drachdb')
 DB_HOST = os.getenv('DW_OP_DB_HOST', 'db')
+DB_PORT = int(os.getenv('DW_OP_DB_PORT', '3306'))
+# Optional; dw_op/db.py has the defaults and what they mean.
+if os.getenv('DW_OP_DB_POOL_SIZE'):
+    DB_POOL_SIZE = int(os.environ['DW_OP_DB_POOL_SIZE'])
+if os.getenv('DW_OP_DB_MAX_OVERFLOW'):
+    DB_MAX_OVERFLOW = int(os.environ['DW_OP_DB_MAX_OVERFLOW'])
+if os.getenv('DW_OP_DB_POOL_TIMEOUT'):
+    DB_POOL_TIMEOUT = int(os.environ['DW_OP_DB_POOL_TIMEOUT'])
+if os.getenv('DW_OP_DB_POOL_RECYCLE'):
+    DB_POOL_RECYCLE = int(os.environ['DW_OP_DB_POOL_RECYCLE'])
+DB_ECHO = os.getenv('DW_OP_DB_ECHO', '') == '1'
 
 DISABLE_AUTH = False
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
