@@ -1,6 +1,5 @@
 """Search helpers shared by the public search page and the recommend form."""
 
-import itertools
 import unicodedata
 
 from flask import redirect, render_template, url_for
@@ -59,24 +58,6 @@ def normalize(s):
     return ''.join(c for c in unicodedata.normalize('NFKD', s) if not unicodedata.combining(c)).translate(SEARCH_TRANS)
 
 
-def match_persona(name):
-    sname = normalize(name)
-    p1, p2 = aliased(Persona, name='p1'), aliased(Persona, name='p2')
-
-    rows = db.query(
-        select(p2.id, p2.name, p1.person_id, p2.official)
-        .select_from(p1)
-        .join(p2, p1.person_id == p2.person_id)
-        .where(p1.search_name.ilike('%{}%'.format(sname)))
-        .order_by(p1.person_id, p2.official.desc(), p2.name))
-
-    results = [[i.name for i in gi] for _, gi in itertools.groupby(rows, lambda r: r.person_id)]
-    # sort name groups by their header name
-    results.sort(key=lambda x: (x[0].casefold(), x[0]))
-
-    return results
-
-
 def db_search_persona(name):
     """Official personae matching name (or with that persona id), with their other names."""
     p, p1, p2 = aliased(Persona, name='p'), aliased(Persona, name='p1'), aliased(Persona, name='p2')
@@ -104,7 +85,6 @@ def db_search_persona(name):
 
 
 def search_persona(persona):
-    #matches = match_persona(persona)
     matches = db_search_persona(persona)
     if len(matches) == 1:
         return redirect(url_for('public.persona', name=matches[0].name))
