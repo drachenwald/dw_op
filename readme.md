@@ -78,6 +78,11 @@ python -m dw_op.copy_db mysql+mysqlconnector://op:op@127.0.0.1:3306/drachdb sqli
 DW_OP_DB_URL=sqlite:///op.sqlite flask --app viewer run
 ```
 
+`python -m dw_op.check_data` looks for records the app does not expect, such as a
+person without an official persona, award dates that are not valid dates, or links
+to records that do not exist. It only reads, from the app's database or from the
+URL given, and exits with status 1 when it finds anything.
+
 The tests in `tests/integration` run the app's SQL against MariaDB. They are
 skipped unless `DW_OP_TEST_DB_HOST` is set, and need a database loaded from
 `sql-init/`, such as the one `docker-compose up` starts:
