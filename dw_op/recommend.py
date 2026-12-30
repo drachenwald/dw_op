@@ -4,11 +4,11 @@ import datetime
 import itertools
 import textwrap
 
-import mysql.connector
+import sqlalchemy.exc
 from flask import Blueprint, current_app, flash, render_template, request
 
 from dw_op import google_services
-from dw_op.db import do_query, do_query_value, get_db
+from dw_op import db
 from dw_op.search import db_search_persona, normalize, stripped
 
 bp = Blueprint('recommend', __name__)
@@ -24,15 +24,14 @@ REC_CSV_TRANS = str.maketrans({
 
 @bp.route('/recommend', methods=['GET', 'POST'])
 def recommend():
-  c = get_db().cursor()
   data = {}
   state = 0
 
  
   try:
-    award_types = do_query(c, "SELECT id, category FROM award_categories")
+    award_types = db.query("SELECT id, category FROM award_categories")
     data['award_types']=award_types
-    branches = do_query(c, 'SELECT DISTINCT id, name FROM groups WHERE accept_recommendations = 1')
+    branches = db.query('SELECT DISTINCT id, name FROM groups WHERE accept_recommendations = 1')
     data['branches'] = branches
     if request.method == 'POST':
         state = request.form.get('state', default=0, type=int)
@@ -45,7 +44,6 @@ def recommend():
             else:
                 persona_search = normalize(stripped(request.form, 'persona'))
                 origin = normalize(stripped(request.form, 'origin'))
-                c = get_db().cursor()
                 data['origin'] = origin
                 if origin=="persona":
                     data['direct']=True
@@ -58,7 +56,6 @@ def recommend():
                 state = 1
         elif state == 1:
            #2nd page of the form: confirm the person in the db (or ask for name). Get type or recommendation and crown         
-            c = get_db().cursor()
             data['persona_id'] = persona_id = request.form.get('persona', type=int)
             data['award_types'] = request.form.getlist('type')
             data['branch'] = request.form.getlist('branch')            
@@ -77,23 +74,28 @@ def recommend():
             else:
                 data['persona_id']=persona_id
                 data['route']="route2"
-                data['persona'] = do_query_value(c, 'SELECT name FROM personae WHERE id =  %s', persona_id)
-                data['awards'] = do_query(c, 'SELECT award_types.name, awards.date, award_types.precedence FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id JOIN awards ON p2.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id  WHERE p1.id = %s ORDER BY awards.date, award_types.name', persona_id)
+                data['persona'] = db.query_value('SELECT name FROM personae WHERE id =  :persona_id', persona_id=persona_id)
+                data['awards'] = db.query('SELECT award_types.name, awards.date, award_types.precedence FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id JOIN awards ON p2.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id  WHERE p1.id = :persona_id ORDER BY awards.date, award_types.name', persona_id=persona_id)
             unawards_query = '''SELECT award_types.id, award_types.name, CASE award_types.group_id WHEN 1 THEN 2 ELSE award_types.group_id END AS group_id, award_types.precedence, tooltip
                                 FROM award_types 
                                     LEFT JOIN (SELECT award_types.id 
                                                FROM personae AS p1 
                                                     JOIN personae AS p2 ON p1.person_id = p2.person_id 
                                                     JOIN awards ON p2.id = awards.persona_id 
-                                                    JOIN award_types ON awards.type_id = award_types.id WHERE p1.id = %s) AS a ON award_types.id = a.id 
-                                WHERE (award_types.group_id IN (%s) 
+                                                    JOIN award_types ON awards.type_id = award_types.id WHERE p1.id = :persona_id) AS a ON award_types.id = a.id 
+                                WHERE (award_types.group_id IN :branch_ids 
                                       AND (award_types.open = 1 OR award_types.open IS NULL) 
                                       AND recommendable = 1
-                                      AND award_types.category_id in ("%s") OR (award_types.id = 1))
+                                      AND award_types.category_id in :categories OR (award_types.id = 1))
                                       AND (a.id IS NULL OR repeatable = 1) -- don't recommend awards that the person already have unless they can be handed out multiple times
-                        		ORDER BY group_id, award_types.precedence, award_types.name''' % (persona_id, ','.join(data['branch']), '","'.join(data['award_types']))
+                        		ORDER BY group_id, award_types.precedence, award_types.name'''
             data['unawards_query']=unawards_query
-            data['unawards'] = do_query(c, unawards_query)
+            # Branch ids are numbers; a choice of none fails here, as it did
+            # when the list was written into the SQL as IN ().
+            branch_ids = [int(b) for b in data['branch']]
+            if not branch_ids:
+                raise ValueError('No branch chosen')
+            data['unawards'] = db.query(unawards_query, persona_id=persona_id, branch_ids=branch_ids, categories=data['award_types'])
             data['unawards'] = { g: list(gi) for g, gi in
                     itertools.groupby(data['unawards'], lambda x: x[2])
                 }
@@ -108,7 +110,7 @@ def recommend():
             #    has_goa = any(a[2] == 500 for a in data['awards'])
             #    data['unawards'][2] = [u for u in data['unawards'][2] if (not has_aoa or u[0] != 1) and (not has_goa or u[0] != 11)]
 
-            crowns = dict(do_query(c, 'SELECT id, name FROM groups WHERE id != 1 AND id IN (%s)' % ','.join(data['branch'])))
+            crowns = dict(db.query('SELECT id, name FROM groups WHERE id != 1 AND id IN :branch_ids', branch_ids=branch_ids))
             data['sendto']=crowns
 
             state = 2
@@ -130,8 +132,8 @@ def recommend():
             
             person_id = None
             if (persona_id > 0):
-                (person_id, gender) = do_query(c, 'select person_id, pronouns from personae where id = %s', persona_id)[0]
-                person_rst = do_query(c, 'select surname, forename, r.name from people p left join regions r on p.region_id = r.id where p.id = %s', person_id)[0] 
+                (person_id, gender) = db.query('select person_id, pronouns from personae where id = :persona_id', persona_id=persona_id)[0]
+                person_rst = db.query('select surname, forename, r.name from people p left join regions r on p.region_id = r.id where p.id = :person_id', person_id=person_id)[0] 
                 surname, forename, branch = person_rst
                 
             awards = request.form.getlist('awards[]', type=int)
@@ -143,13 +145,15 @@ def recommend():
             scribe = stripped(request.form, 'scribe')
             scribe_email = stripped(request.form, 'scribe_email')
 
-            c = get_db().cursor()
-            crown_names = [n[0] for n in do_query(c, 'SELECT name FROM groups WHERE id IN ({})'.format(','.join(['%s'] * len(crowns))), *crowns)]
+            # A choice of no Crown fails here, as it did with IN ().
+            if not crowns:
+                raise ValueError('No Crown chosen')
+            crown_names = [n[0] for n in db.query('SELECT name FROM groups WHERE id IN :crowns', crowns=crowns)]
 
             award_names = "No awards selected"
             award_names_rst = ["no awards selected"]
             if (len(awards) > 0):
-                award_names_rst = [n[0] for n in do_query(c, 'SELECT name FROM award_types WHERE id IN ({})'.format(','.join(['%s'] * len(awards))), *awards)]
+                award_names_rst = [n[0] for n in db.query('SELECT name FROM award_types WHERE id IN :awards', awards=awards)]
                 award_names= ', '.join(award_names_rst)
 
             data = {
@@ -204,7 +208,7 @@ def recommend():
         'recommend_{}.html'.format(state),
         data=data
     )
-  except mysql.connector.errors.ProgrammingError as e:
+  except sqlalchemy.exc.ProgrammingError as e:
       data["error"]=e
       return render_template('recommend_fail.html',data=data)
 

@@ -35,7 +35,7 @@ def test_persona_page(client, db):
     db.on('AND id != :official_id', [('Old Name',)])
     db.on('select title from titles', [('Baroness',)])
     db.on('Limit 1', [AWARD_ROW + (300,)])
-    db.on('WHERE p1.name = %s', [AWARD_ROW + (300,)])
+    db.on('WHERE p1.name = :name ORDER BY awards.date', [AWARD_ROW + (300,)])
 
     response = client.get('/persona/Aelfwynn%20of%20the%20Hills')
 
@@ -44,6 +44,7 @@ def test_persona_page(client, db):
     assert 'Lady Aelfwynn' in html
     assert 'Also known as: Old Name' in html
     assert 'Alternative title(s): Baroness' in html
+    assert 'Coronation' in html  # from the list of awards
     assert '/static/images/arms/bear.png' in html
     assert 'action="/recommend"' in html
     assert db.params_for('WHERE personae.name = :name') == [{'name': 'Aelfwynn of the Hills'}]

@@ -47,7 +47,7 @@ def test_step_0_searches_normalized_name(client, db):
 def test_step_1_known_persona_lists_awards_to_recommend(client, db):
     recommend_lists(db)
     db.on('SELECT name FROM personae WHERE id', [('Aelfwynn',)])
-    db.on('WHERE p1.id = %s ORDER BY', [('Award of Arms', '2020-05-01', 200)])
+    db.on('WHERE p1.id = :persona_id ORDER BY', [('Award of Arms', '2020-05-01', 200)])
     db.on('AS a ON award_types.id = a.id', [(14, 'Order of the Panache', 2, 500, 'For arts')])
     db.on('FROM groups WHERE id != 1', [(2, 'Drachenwald')])
 
@@ -56,8 +56,21 @@ def test_step_1_known_persona_lists_awards_to_recommend(client, db):
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert '<h2>Aelfwynn</h2>' in html
+    assert '<span>Award of Arms</span>' in html  # awards they already have
     assert 'Order of the Panache' in html
     assert 'id="crown_2"' in html
+    # Drachenwald (2) also brings in the SCA-level awards (1).
+    assert db.params_for('AS a ON award_types.id = a.id') == [{'persona_id': 70, 'branch_ids': [2, 1], 'categories': ['1']}]
+    assert db.params_for('FROM groups WHERE id != 1') == [{'branch_ids': [2, 1]}]
+
+
+def test_step_1_without_a_branch_goes_no_further(client, db):
+    recommend_lists(db)
+
+    response = client.post('/recommend', data={'state': '1', 'unknown': 'New Person', 'type': ['1']})
+
+    assert 'id="crown_' not in response.get_data(as_text=True)
+    assert db.params_for('AS a ON award_types.id = a.id') == []
 
 
 def test_step_1_unknown_persona(client, db):
@@ -243,3 +256,25 @@ def test_step_2_known_persona_uses_their_pronouns_and_region(client, db, google)
     body = google.sent[0]['body']
     assert 'Gender: they/them' in body
     assert 'Branch: Insulae Draconis' in body
+
+
+def test_step_2_without_a_crown_sends_nothing(client, db, google):
+    recommend_lists(db)
+
+    response = client.post('/recommend', data=STEP_2_FORM)
+
+    assert 'Recommendation of' not in response.get_data(as_text=True)
+    assert google.appended == [] and google.sent == []
+
+
+def test_step_2_queries_use_named_parameters(client, db, google):
+    recommend_lists(db)
+    db.on('select person_id, pronouns from personae', [(7, 'they/them')])
+    db.on('from people p left join regions', [('Smith', 'Ann', 'Insulae Draconis')])
+
+    client.post('/recommend', data=dict(STEP_2_FORM, persona_id='70', **{'awards[]': ['14', '15'], 'crowns[]': ['2', '5']}))
+
+    assert db.params_for('select person_id, pronouns') == [{'persona_id': 70}]
+    assert db.params_for('left join regions') == [{'person_id': 7}]
+    assert db.params_for('SELECT name FROM groups WHERE id IN') == [{'crowns': [2, 5]}]
+    assert db.params_for('SELECT name FROM award_types WHERE id IN') == [{'awards': [14, 15]}]
