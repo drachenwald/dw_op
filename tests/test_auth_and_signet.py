@@ -43,7 +43,7 @@ def test_backlog_needs_login(client):
 
 
 def test_backlog(logged_in, db):
-    db.on('scroll_status_id != 4', [('Aelfwynn', 'Award of Arms', 'Erik & Ingrid', '2020-05-01', 'Coronation', 'Assigned', 'Anna Scribe')])
+    db.on('scroll_status_id != 4', [('Aelfwynn', 'Award of Arms', 'Erik & Ingrid', '2020-05-01', 'Coronation', 'Assigned', 'Anna Scribe')], columns='persona award crown date event status scribe')
 
     response = logged_in.get('/signet/backlog')
 

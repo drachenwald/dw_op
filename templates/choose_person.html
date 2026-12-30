@@ -9,11 +9,11 @@
     <div id="awards" class="mb-3">
       <div class="list-group col-12 col-md-8 col-lg-6 mx-auto shadow">
 
-        {% for i in matches | sort(attribute='2,1') %}
+        {% for i in matches | sort(attribute='forename,surname') %}
 
-          <a href="{{ url_for('public.person', surname=i[1], forename=i[2]) }}" class="list-group-item list-group-item-action">
+          <a href="{{ url_for('public.person', surname=i.surname, forename=i.forename) }}" class="list-group-item list-group-item-action">
             <div class="w-100">
-              {{i[2]}} {{i[1]}}
+              {{i.forename}} {{i.surname}}
             </div>
           </a>
 

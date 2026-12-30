@@ -75,7 +75,7 @@ def recommend():
                 data['persona_id']=persona_id
                 data['route']="route2"
                 data['persona'] = db.query_value('SELECT name FROM personae WHERE id =  :persona_id', persona_id=persona_id)
-                data['awards'] = db.query('SELECT award_types.name, awards.date, award_types.precedence FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id JOIN awards ON p2.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id  WHERE p1.id = :persona_id ORDER BY awards.date, award_types.name', persona_id=persona_id)
+                data['awards'] = db.query('SELECT award_types.name AS award, awards.date AS date, award_types.precedence AS precedence FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id JOIN awards ON p2.id = awards.persona_id JOIN award_types ON awards.type_id = award_types.id  WHERE p1.id = :persona_id ORDER BY awards.date, award_types.name', persona_id=persona_id)
             unawards_query = '''SELECT award_types.id, award_types.name, CASE award_types.group_id WHEN 1 THEN 2 ELSE award_types.group_id END AS group_id, award_types.precedence, tooltip
                                 FROM award_types 
                                     LEFT JOIN (SELECT award_types.id 
@@ -97,7 +97,7 @@ def recommend():
                 raise ValueError('No branch chosen')
             data['unawards'] = db.query(unawards_query, persona_id=persona_id, branch_ids=branch_ids, categories=data['award_types'])
             data['unawards'] = { g: list(gi) for g, gi in
-                    itertools.groupby(data['unawards'], lambda x: x[2])
+                    itertools.groupby(data['unawards'], lambda x: x.group_id)
                 }
             
             data['in_op'] = persona_id != -1
@@ -148,12 +148,12 @@ def recommend():
             # A choice of no Crown fails here, as it did with IN ().
             if not crowns:
                 raise ValueError('No Crown chosen')
-            crown_names = [n[0] for n in db.query('SELECT name FROM groups WHERE id IN :crowns', crowns=crowns)]
+            crown_names = [n.name for n in db.query('SELECT name FROM groups WHERE id IN :crowns', crowns=crowns)]
 
             award_names = "No awards selected"
             award_names_rst = ["no awards selected"]
             if (len(awards) > 0):
-                award_names_rst = [n[0] for n in db.query('SELECT name FROM award_types WHERE id IN :awards', awards=awards)]
+                award_names_rst = [n.name for n in db.query('SELECT name FROM award_types WHERE id IN :awards', awards=awards)]
                 award_names= ', '.join(award_names_rst)
 
             data = {

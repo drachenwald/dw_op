@@ -35,8 +35,8 @@ def search_modern(surname, forename):
     if len(matches) == 1:
         return redirect(url_for(
             'public.person',
-            surname=matches[0][1],
-            forename=matches[0][2]
+            surname=matches[0].surname,
+            forename=matches[0].forename
         ))
     else:
         return render_template('choose_person.html', matches=matches)
@@ -66,7 +66,7 @@ def match_persona(name):
 
     rows = db.query('SELECT p2.id, p2.name, p1.person_id, p2.official FROM personae AS p1 JOIN personae AS p2 ON p1.person_id = p2.person_id WHERE p1.search_name LIKE :name ORDER BY p1.person_id, p2.official DESC, p2.name', name='%{}%'.format(sname))
 
-    results = [[i[1] for i in gi] for _, gi in itertools.groupby(rows, lambda r: r[2])]
+    results = [[i.name for i in gi] for _, gi in itertools.groupby(rows, lambda r: r.person_id)]
     # sort name groups by their header name
     results.sort(key=lambda x: (x[0].casefold(), x[0]))
 
@@ -98,7 +98,7 @@ def search_persona(persona):
     #matches = match_persona(persona)
     matches = db_search_persona(persona)
     if len(matches) == 1:
-        return redirect(url_for('public.persona', name=matches[0][1]))
+        return redirect(url_for('public.persona', name=matches[0].name))
     else:
         return render_template('choose_persona.html', matches=matches)
 

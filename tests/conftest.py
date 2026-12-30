@@ -1,3 +1,5 @@
+import collections
+
 import pytest
 import werkzeug.security
 
@@ -49,7 +51,8 @@ class FakeDB:
 
     db.on('fragment', rows) makes any query containing 'fragment' return
     rows; the first matching rule wins, and unmatched queries return no
-    rows. Every query run is kept in db.queries as (sql, params): a dict
+    rows. With columns='id name', the rows can also be read by those
+    column labels (row.name), as real rows can. Every query run is kept in db.queries as (sql, params): a dict
     for named parameters, a tuple for cursor ones.
     """
 
@@ -58,7 +61,10 @@ class FakeDB:
         self.queries = []
         self.closed = False
 
-    def on(self, fragment, rows):
+    def on(self, fragment, rows, columns=None):
+        if columns:
+            row = collections.namedtuple('Row', columns)
+            rows = [row(*r) for r in rows]
         self.rules.append((fragment, rows))
         return self
 

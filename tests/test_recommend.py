@@ -8,8 +8,8 @@ from dw_op import recommend
 
 
 def recommend_lists(db):
-    db.on('FROM award_categories', [(1, 'Arts & Sciences'), (2, 'Service')])
-    db.on('accept_recommendations = 1', [(2, 'Drachenwald'), (5, 'Nordmark')])
+    db.on('FROM award_categories', [(1, 'Arts & Sciences'), (2, 'Service')], columns='id category')
+    db.on('accept_recommendations = 1', [(2, 'Drachenwald'), (5, 'Nordmark')], columns='id name')
 
 
 def test_start_page(client, db):
@@ -32,7 +32,7 @@ def test_step_0_requires_a_persona(client, db):
 
 def test_step_0_searches_normalized_name(client, db):
     recommend_lists(db)
-    db.on('p.search_name LIKE', [(70, 'Ælfwynn', 7, 'Old Name')])
+    db.on('p.search_name LIKE', [(70, 'Ælfwynn', 7, 'Old Name')], columns='id name person_id alt_names')
 
     response = client.post('/recommend', data={'state': '0', 'persona': 'Ælfwynn', 'origin': 'recommend'})
 
@@ -47,8 +47,8 @@ def test_step_0_searches_normalized_name(client, db):
 def test_step_1_known_persona_lists_awards_to_recommend(client, db):
     recommend_lists(db)
     db.on('SELECT name FROM personae WHERE id', [('Aelfwynn',)])
-    db.on('WHERE p1.id = :persona_id ORDER BY', [('Award of Arms', '2020-05-01', 200)])
-    db.on('AS a ON award_types.id = a.id', [(14, 'Order of the Panache', 2, 500, 'For arts')])
+    db.on('WHERE p1.id = :persona_id ORDER BY', [('Award of Arms', '2020-05-01', 200)], columns='award date precedence')
+    db.on('AS a ON award_types.id = a.id', [(14, 'Order of the Panache', 2, 500, 'For arts')], columns='id name group_id precedence tooltip')
     db.on('FROM groups WHERE id != 1', [(2, 'Drachenwald')])
 
     response = client.post('/recommend', data={'state': '1', 'persona': '70', 'type': ['1'], 'branch': ['2']})
@@ -94,7 +94,7 @@ def test_step_1_unknown_persona(client, db):
 def test_step_0_from_persona_page_looks_up_by_id(client, db):
     # The button on a persona page sends the persona id and origin=persona.
     recommend_lists(db)
-    db.on('WHERE p.id =:id', [(70, 'Aelfwynn', 7, None)])
+    db.on('WHERE p.id =:id', [(70, 'Aelfwynn', 7, None)], columns='id name person_id alt_names')
 
     response = client.post('/recommend', data={'state': '0', 'persona': '70', 'origin': 'persona'})
 
@@ -211,8 +211,8 @@ STEP_2_FORM = {
 
 def test_step_2_writes_to_sheets_and_emails_the_crowns(client, db, google):
     recommend_lists(db)
-    db.on('SELECT name FROM groups WHERE id IN', [('Drachenwald',)])
-    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)])
+    db.on('SELECT name FROM groups WHERE id IN', [('Drachenwald',)], columns='name')
+    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)], columns='name')
 
     response = client.post('/recommend', data=dict(STEP_2_FORM, **{'crowns[]': ['2']}))
 
@@ -232,7 +232,7 @@ def test_step_2_writes_to_sheets_and_emails_the_crowns(client, db, google):
 
 def test_step_2_with_two_crowns_and_no_sheet_for_one(client, db, google):
     recommend_lists(db)
-    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)])
+    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)], columns='name')
 
     response = client.post('/recommend', data=dict(STEP_2_FORM, **{'crowns[]': ['2', '5']}))
 
@@ -243,7 +243,7 @@ def test_step_2_with_two_crowns_and_no_sheet_for_one(client, db, google):
 
 def test_step_2_without_any_sheet_sends_email_only(client, db, google):
     recommend_lists(db)
-    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)])
+    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)], columns='name')
 
     response = client.post('/recommend', data=dict(STEP_2_FORM, **{'crowns[]': ['5']}))
 
@@ -256,7 +256,7 @@ def test_step_2_known_persona_uses_their_pronouns_and_region(client, db, google)
     recommend_lists(db)
     db.on('select person_id, pronouns from personae', [(7, 'they/them')])
     db.on('from people p left join regions', [('Smith', 'Ann', 'Insulae Draconis')])
-    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)])
+    db.on('SELECT name FROM award_types WHERE id IN', [('Order of the Panache',)], columns='name')
 
     response = client.post('/recommend', data=dict(STEP_2_FORM, persona='Aelfwynn', persona_id='70', **{'crowns[]': ['2']}))
 

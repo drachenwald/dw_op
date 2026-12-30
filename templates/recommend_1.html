@@ -22,13 +22,13 @@
 	{% if data['direct'] %}
           {% for g in data['matches'] %}
          	<div class="row">
-              <label for="persona-{{g[0] | urlencode }}">
+              <label for="persona-{{g.id | urlencode }}">
                 <div class="col-12">
                   <div class="input-group mb-2">
                     <div class="input-group-text ">
-                      <input class="form-check-input" type="radio" name="persona" value="{{g[0]}}" id="persona-{{g[0] | urlencode }}" aria-label="Radio button for {{g[1]}}" checked>
+                      <input class="form-check-input" type="radio" name="persona" value="{{g.id}}" id="persona-{{g.id | urlencode }}" aria-label="Radio button for {{g.name}}" checked>
                     </div>
-                    <span class="input-group-text flex-grow-1">{{g[1]}} {%if g[3] %} <span class="text-muted margin-left-1-em"> (also known as {{ g[3] }})</span>{% endif %}</span>
+                    <span class="input-group-text flex-grow-1">{{g.name}} {%if g.alt_names %} <span class="text-muted margin-left-1-em"> (also known as {{ g.alt_names }})</span>{% endif %}</span>
                   </div>
                 </div>
               </label>
@@ -39,13 +39,13 @@
         {% if 'matches' in data %}
           {% for g in data['matches'] %}
             <div class="row">
-              <label for="persona-{{g[0] | urlencode }}">
+              <label for="persona-{{g.id | urlencode }}">
                 <div class="col-12">
                   <div class="input-group mb-2">
                     <div class="input-group-text ">
-                      <input class="form-check-input" type="radio" name="persona" value="{{g[0]}}" id="persona-{{g[0] | urlencode }}" aria-label="Radio button for {{g[1]}}">
+                      <input class="form-check-input" type="radio" name="persona" value="{{g.id}}" id="persona-{{g.id | urlencode }}" aria-label="Radio button for {{g.name}}">
                     </div>
-                    <span class="input-group-text flex-grow-1">{{g[1]}} {%if g[3] %} <span class="text-muted margin-left-1-em"> (also known as {{ g[3] }})</span>{% endif %}</span>
+                    <span class="input-group-text flex-grow-1">{{g.name}} {%if g.alt_names %} <span class="text-muted margin-left-1-em"> (also known as {{ g.alt_names }})</span>{% endif %}</span>
                   </div>
                 </div>
               </label>
@@ -71,11 +71,11 @@
           <h3 class="mt-3">What kind of recommendation do you want to send?</h3>
           {% for g in data['award_types'] %}
             <div class="form-check">
-              <input class="form-check-input" name="type" type="checkbox" value="{{g[0]}}"
-                {% if g[0]==1 or g[0]==2 or g[0]==3 %}checked{% endif %}
-                id="type-{{g[0] | urlencode }}">
-              <label class="form-check-label" for="type-{{g[0] | urlencode }}">
-                {{g[1]}}
+              <input class="form-check-input" name="type" type="checkbox" value="{{g.id}}"
+                {% if g.id==1 or g.id==2 or g.id==3 %}checked{% endif %}
+                id="type-{{g.id | urlencode }}">
+              <label class="form-check-label" for="type-{{g.id | urlencode }}">
+                {{g.category}}
               </label>
             </div>
           {% endfor %}
@@ -85,11 +85,11 @@
           <h3 class="mt-3">Which crown do you want to send your recommendation to?</h3>
           {% for b in data['branches'] %}
             <div class="form-check">
-              <input class="form-check-input" name="branch" type="checkbox" value="{{b[0]}}"
-              {% if b[0]==2 %}checked{% endif %}
-                id="branch-{{b[0] | urlencode }}">
-              <label class="form-check-label" for="branch-{{b[0] | urlencode }}">
-                {{b[1]}}
+              <input class="form-check-input" name="branch" type="checkbox" value="{{b.id}}"
+              {% if b.id==2 %}checked{% endif %}
+                id="branch-{{b.id | urlencode }}">
+              <label class="form-check-label" for="branch-{{b.id | urlencode }}">
+                {{b.name}}
               </label>
             </div>
           {% endfor %}

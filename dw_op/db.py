@@ -63,7 +63,11 @@ def get_db():
 
 
 def query(sql, **params):
-    """Run sql with named parameters; returns the rows as tuples.
+    """Run sql with named parameters; returns the rows.
+
+    A row works like a tuple (row[0]) and by column label (row.name). Give
+    every column a unique label: with two columns called name, row.name
+    is the last one.
 
     A list or tuple parameter is expanded, for use as `IN :name`.
     """
@@ -71,7 +75,7 @@ def query(sql, **params):
     lists = [name for name, value in params.items() if isinstance(value, (list, tuple))]
     if lists:
         stmt = stmt.bindparams(*(bindparam(name, expanding=True) for name in lists))
-    return [tuple(r) for r in get_conn().execute(stmt, params)]
+    return list(get_conn().execute(stmt, params))
 
 
 def query_value(sql, **params):

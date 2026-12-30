@@ -32,10 +32,10 @@ def test_persona_page(client, db):
     db.on('WHERE personae.name = :name',
           [(7, 1, 'Nordmark', 'Azure, a bear Or', 'bear.png', 'she/her', 'Lady', '', 0)])
     db.on('AND official = 1', [(70, 'Aelfwynn')])
-    db.on('AND id != :official_id', [('Old Name',)])
-    db.on('select title from titles', [('Baroness',)])
-    db.on('Limit 1', [AWARD_ROW + (300,)])
-    db.on('WHERE p1.name = :name ORDER BY awards.date', [AWARD_ROW + (300,)])
+    db.on('AND id != :official_id', [('Old Name',)], columns='name')
+    db.on('select title from titles', [('Baroness',)], columns='title')
+    db.on('Limit 1', [AWARD_ROW + (300,)], columns='persona award date crown event precedence')
+    db.on('WHERE p1.name = :name ORDER BY awards.date', [AWARD_ROW + (300,)], columns='persona award date crown event precedence')
 
     response = client.get('/persona/Aelfwynn%20of%20the%20Hills')
 
@@ -51,7 +51,7 @@ def test_persona_page(client, db):
 
 
 def test_person_page(client, db):
-    db.on('people.surname = :surname', [AWARD_ROW[1:]])
+    db.on('people.surname = :surname', [AWARD_ROW[1:]], columns='award date crown event')
 
     response = client.get('/person/Smith/Anna')
 
@@ -60,7 +60,7 @@ def test_person_page(client, db):
 
 
 def test_awards_lists_award_types(client, db):
-    db.on('group_id = 1 ', [(1, 'Award of Arms')])
+    db.on('group_id = 1 ', [(1, 'Award of Arms')], columns='id name')
 
     response = client.get('/awards')
 
@@ -75,7 +75,7 @@ def test_awards_post_without_choice_asks_for_one(client, db):
 
 
 def test_awards_post_queries_chosen_types(client, db):
-    db.on('award_types.id IN', [AWARD_ROW])
+    db.on('award_types.id IN', [AWARD_ROW], columns='persona award date crown event')
 
     response = client.post('/awards', data={'3': 'on', '11': 'on', 'junk': 'on'})
 
@@ -85,7 +85,7 @@ def test_awards_post_queries_chosen_types(client, db):
 
 
 def test_date(client, db):
-    db.on('date(awards.date)', [AWARD_ROW])
+    db.on('date(awards.date)', [AWARD_ROW], columns='persona award date crown event')
 
     response = client.get('/date?begin=2020-01-01&end=2020-12-31')
 
@@ -95,7 +95,7 @@ def test_date(client, db):
 
 
 def test_award(client, db):
-    db.on('award_types.name LIKE', [AWARD_ROW])
+    db.on('award_types.name LIKE', [AWARD_ROW], columns='persona award date crown event')
 
     response = client.get('/award?award=Arms')
 
@@ -105,7 +105,7 @@ def test_award(client, db):
 
 def test_crown(client, db):
     db.on('SELECT name FROM crowns', [('Erik & Ingrid',)])
-    db.on('WHERE crowns.id = :crown_id', [AWARD_ROW])
+    db.on('WHERE crowns.id = :crown_id', [AWARD_ROW], columns='persona award date crown event')
 
     response = client.get('/crown?crown_id=4')
 
@@ -114,7 +114,7 @@ def test_crown(client, db):
 
 
 def test_op_groups_by_precedence(client, db):
-    db.on('award_types.precedence >= :min_precedence', [('Duke Bjorn', '1999-01-01', 1000), ('Lady Anna', '2001-01-01', 200)])
+    db.on('award_types.precedence >= :min_precedence', [('Duke Bjorn', '1999-01-01', 1000), ('Lady Anna', '2001-01-01', 200)], columns='persona date precedence')
 
     response = client.post('/op', data={'precedence': '100'})
 
@@ -126,8 +126,8 @@ def test_op_groups_by_precedence(client, db):
 
 
 def test_reigns(client, db):
-    db.on("date(begin) < date('1993-06-05')", [('Erik and Ingrid', '1990-01-01', '1990-06-01')])
-    db.on("date(begin) >= date('1993-06-05')", [('Bjorn and Anna', '2000-01-01', '2000-06-01')])
+    db.on("date(begin) < date('1993-06-05')", [('Erik and Ingrid', '1990-01-01', '1990-06-01')], columns='sovereigns begin end')
+    db.on("date(begin) >= date('1993-06-05')", [('Bjorn and Anna', '2000-01-01', '2000-06-01')], columns='sovereigns begin end')
 
     html = client.get('/reigns').get_data(as_text=True)
 
@@ -135,7 +135,7 @@ def test_reigns(client, db):
 
 
 def test_armorial(client, db):
-    db.on('people.emblazon IS NOT NULL', [('Aelfwynn', 'bear.png')])
+    db.on('people.emblazon IS NOT NULL', [('Aelfwynn', 'bear.png')], columns='name emblazon')
 
     response = client.get('/armorial')
 
@@ -145,7 +145,7 @@ def test_armorial(client, db):
 
 def test_search_form(client, db):
     db.on('DATE_FORMAT', [('01 May 2020',)])
-    db.on('FROM crowns ORDER BY name', [(4, 'Erik & Ingrid')])
+    db.on('FROM crowns ORDER BY name', [(4, 'Erik & Ingrid')], columns='id name')
 
     response = client.get('/search')
 
@@ -154,7 +154,7 @@ def test_search_form(client, db):
 
 
 def test_search_persona_single_match_redirects(client, db):
-    db.on('p.search_name LIKE', [(70, 'Aelfwynn', 7, None)])
+    db.on('p.search_name LIKE', [(70, 'Aelfwynn', 7, None)], columns='id name person_id alt_names')
 
     response = client.post('/search', data={'persona': 'aelf'})
 
@@ -163,7 +163,7 @@ def test_search_persona_single_match_redirects(client, db):
 
 
 def test_search_persona_many_matches_lists_them(client, db):
-    db.on('p.search_name LIKE', [(70, 'Aelfwynn', 7, None), (80, 'Aelfric', 8, 'Old Name')])
+    db.on('p.search_name LIKE', [(70, 'Aelfwynn', 7, None), (80, 'Aelfric', 8, 'Old Name')], columns='id name person_id alt_names')
 
     response = client.post('/search', data={'persona': 'aelf'})
 
@@ -173,7 +173,7 @@ def test_search_persona_many_matches_lists_them(client, db):
 
 
 def test_search_modern_name_single_match_redirects(client, db):
-    db.on('FROM people WHERE consent', [(7, 'Smith', 'Anna')])
+    db.on('FROM people WHERE consent', [(7, 'Smith', 'Anna')], columns='id surname forename')
 
     response = client.post('/search', data={'surname': 'smi', 'forename': 'ann'})
 
