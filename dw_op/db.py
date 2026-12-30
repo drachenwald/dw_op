@@ -21,6 +21,7 @@ def create_db_engine(config):
         username=config['DB_USER'],
         password=config['DB_PWD'],
         host=config['DB_HOST'],
+        port=config.get('DB_PORT'),  # optional; the default is 3306
         database=config['DB_DATABASE'],
     )
     return create_engine(

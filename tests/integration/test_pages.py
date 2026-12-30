@@ -1,0 +1,102 @@
+"""The public pages, their SQL run by MariaDB.
+
+Expected values come from separate, simpler queries on the same data,
+not from the queries under test.
+"""
+
+import pytest
+from markupsafe import escape
+
+
+def html_of(response):
+    assert response.status_code == 200, response.get_data(as_text=True)[-2000:]
+    return response.get_data(as_text=True)
+
+
+def test_front_page_shows_date_of_last_update(client, sql):
+    [(last_updated,)] = sql('SELECT max(last_updated) FROM awards')
+
+    html = html_of(client.get('/'))
+
+    # DATE_FORMAT's '%d %M %Y' in the SQL: day, month name, year.
+    assert last_updated.strftime('%d %B %Y') in html
+
+
+def test_persona_page_lists_their_awards(client, sql):
+    awards = sql('''SELECT award_types.name, events.name FROM awards
+                    JOIN personae ON awards.persona_id = personae.id
+                    JOIN award_types ON awards.type_id = award_types.id
+                    JOIN events ON awards.event_id = events.id
+                    WHERE personae.name = :name''', name='íone')
+    assert awards
+
+    html = html_of(client.get('/persona/%C3%ADone'))
+
+    for award, event in awards:
+        assert escape(award) in html and escape(event) in html
+
+
+def test_persona_search_matches_search_name(client, sql):
+    # 'ionne' is only in íone's search_name, not in the name.
+    response = client.post('/search', data={'persona': 'ionne'})
+
+    assert response.status_code == 302
+    assert response.headers['Location'] == '/persona/%C3%ADone'
+
+
+def test_awards_search_for_several_types(client, sql):
+    expected = sql('''SELECT DISTINCT cur.name FROM awards
+                      JOIN personae ON awards.persona_id = personae.id
+                      JOIN personae AS cur ON cur.person_id = personae.person_id AND cur.official = 1
+                      JOIN events ON awards.event_id = events.id
+                      WHERE awards.type_id IN (1, 4)''')
+    assert len(expected) > 1
+
+    html = html_of(client.post('/awards', data={'1': 'on', '4': 'on'}))
+
+    for (name,) in expected:
+        assert escape(name) in html
+
+
+@pytest.mark.parametrize('path, check', [
+    ('/date?begin=1985-01-01&end=2040-01-01', "SELECT DISTINCT personae.name FROM awards JOIN personae ON awards.persona_id = personae.id JOIN events ON awards.event_id = events.id WHERE date(awards.date) BETWEEN '1985-01-01' AND '2040-01-01'"),
+    ('/award?award=Arms', "SELECT DISTINCT cur.name FROM awards JOIN award_types ON awards.type_id = award_types.id JOIN personae ON awards.persona_id = personae.id JOIN personae AS cur ON cur.person_id = personae.person_id AND cur.official = 1 JOIN events ON awards.event_id = events.id WHERE award_types.name = 'Award of Arms'"),
+    ('/crown?crown_id=106', "SELECT DISTINCT personae.name FROM awards JOIN personae ON awards.persona_id = personae.id JOIN events ON awards.event_id = events.id WHERE awards.crown_id = 106"),
+])
+def test_award_lists(client, sql, path, check):
+    expected = sql(check)
+    assert expected
+
+    html = html_of(client.get(path))
+
+    for (name,) in expected:
+        assert escape(name) in html
+
+
+def test_order_of_precedence(client, sql):
+    html = html_of(client.post('/op', data={'precedence': '100'}))
+
+    assert 'Award of Arms' in html  # the heading of the 200 group
+    [(name,)] = sql("SELECT name FROM personae WHERE name = 'John The Green'")
+    assert name in html
+
+
+def test_reigns(client, sql):
+    [(sov1, sov2)] = sql("SELECT sov1, sov2 FROM reigns ORDER BY begin LIMIT 1")
+
+    assert escape('%s and %s' % (sov1, sov2)) in html_of(client.get('/reigns'))
+
+
+def test_armorial_shows_arms_on_file(client, sql):
+    sql("UPDATE people SET emblazon = 'test-arms.png' WHERE id = (SELECT person_id FROM personae WHERE name = 'íone')")
+
+    html = html_of(client.get('/armorial'))
+
+    assert 'test-arms.png' in html
+    assert 'href="/persona/%C3%ADone"' in html
+
+
+def test_search_page_lists_crowns(client, sql):
+    [(crown,)] = sql('SELECT name FROM crowns ORDER BY name LIMIT 1')
+
+    assert escape(crown) in html_of(client.get('/search'))

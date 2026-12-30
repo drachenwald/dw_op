@@ -59,6 +59,17 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
+The tests in `tests/integration` run the app's SQL against MariaDB. They are
+skipped unless `DW_OP_TEST_DB_HOST` is set, and need a database loaded from
+`sql-init/`, such as the one `docker-compose up` starts:
+
+```shell
+DW_OP_TEST_DB_HOST=127.0.0.1 DW_OP_TEST_DB_PORT=3306 pytest tests/integration
+```
+
+Each test runs in a transaction that is rolled back, so the database is left
+as it was.
+
 
 ## Local docker
 
