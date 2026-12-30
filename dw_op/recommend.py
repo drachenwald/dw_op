@@ -57,7 +57,7 @@ def recommend():
         elif state == 1:
            #2nd page of the form: confirm the person in the db (or ask for name). Get type or recommendation and crown         
             data['persona_id'] = persona_id = request.form.get('persona', type=int)
-            data['award_types'] = request.form.getlist('type')
+            data['award_types'] = request.form.getlist('type', type=int)
             data['branch'] = request.form.getlist('branch')            
             if '2' in data['branch']:
                     addSCA = data['branch']

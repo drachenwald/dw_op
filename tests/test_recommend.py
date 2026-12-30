@@ -60,8 +60,16 @@ def test_step_1_known_persona_lists_awards_to_recommend(client, db):
     assert 'Order of the Panache' in html
     assert 'id="crown_2"' in html
     # Drachenwald (2) also brings in the SCA-level awards (1).
-    assert db.params_for('AS a ON award_types.id = a.id') == [{'persona_id': 70, 'branch_ids': [2, 1], 'categories': ['1']}]
+    assert db.params_for('AS a ON award_types.id = a.id') == [{'persona_id': 70, 'branch_ids': [2, 1], 'categories': [1]}]
     assert db.params_for('FROM groups WHERE id != 1') == [{'branch_ids': [2, 1]}]
+
+
+def test_step_1_ignores_category_ids_that_are_not_numbers(client, db):
+    recommend_lists(db)
+
+    client.post('/recommend', data={'state': '1', 'unknown': 'New Person', 'type': ['3', 'x'], 'branch': ['5']})
+
+    assert db.params_for('AS a ON award_types.id = a.id')[0]['categories'] == [3]
 
 
 def test_step_1_without_a_branch_goes_no_further(client, db):
