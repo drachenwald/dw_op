@@ -1,16 +1,13 @@
 """The public award recommendation form, and sending it on to the Crowns."""
 
-import base64
 import datetime
 import itertools
 import textwrap
-from email.message import EmailMessage
 
 import mysql.connector
 from flask import Blueprint, current_app, flash, render_template, request
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
 
+from dw_op import google_services
 from dw_op.db import do_query, do_query_value, get_db
 from dw_op.search import db_search_persona, normalize, stripped
 
@@ -219,81 +216,61 @@ def recommend():
 
 
 def process_rec(body_vars, crowns, data, award_names_rst, persona_id, person_id):
+    crown_emails = current_app.config['CROWN_EMAILS']
+    crown_sheets = current_app.config['CROWN_SHEETS']
 
-            crown_emails = current_app.config['CROWN_EMAILS']
-            crown_sheets = current_app.config['CROWN_SHEETS']
+    to = [a for c in crowns for a in crown_emails[c]]
+    sheets = [a for c in crowns for a in crown_sheets[c]]
 
-            to = [a for c in crowns for a in crown_emails[c]]
-            sheets = [a for c in crowns for a in crown_sheets[c]]
-            
-            data['to']=to
-            data['sheets']=sheets
-            #write to sheet
-            scopes = ['https://www.googleapis.com/auth/cloud-platform', 'https://www.googleapis.com/auth/spreadsheets']
+    data['to'] = to
+    data['sheets'] = sheets
 
-            cred_info = current_app.config['GOOGLE_CRED']
-            
-            credentials = service_account.Credentials.from_service_account_info(info=cred_info, scopes=scopes)
-            service = build('sheets', 'v4', credentials=credentials)
-        
-            for sheet_id in sheets:
-                tab_id="staging"
-                sheet = service.spreadsheets()
-    
-                result = sheet.values().get(spreadsheetId=sheet_id,
-                                          range=tab_id).execute()
-                values = result.get('values', [])
-                
-                data['values']=values 
-                rec_data=[]
-                
-                for r in award_names_rst: 
-                    rec_data.append([body_vars['persona'],
-                            '', #real name not available',
-                             body_vars['branch'],
-                             '',  #region
-                             r,
-                             len(award_names_rst)>1, #multiple or single rec
-                             body_vars['date'].strftime("%Y-%m-%d"),
-                             body_vars['your_forename']+' '+body_vars['your_surname'],
-                             body_vars['your_persona'],
-                             body_vars['your_email'],
-                             '', #status
-                             body_vars['time_served'],
-                             body_vars['recommendation_sanitized'],
-                             '', #Royalty Notes
-                             '', #Awardee OP link
-                             body_vars['events'],
-                             body_vars['gender'],
-                             body_vars['scribe']+ ' ' + body_vars['scribe_email']
-                           ])
-                range_db = tab_id + "!A1"
-                value_input_option = "RAW"
-                insert_data_option = "INSERT_ROWS"
-    
-                # This is the 'value_range_body' or JSON
-                value_range_body = {
-                            "majorDimension": "ROWS",
-                            "values": rec_data,
-                            }
-    
-                req = sheet.values().append(spreadsheetId=sheet_id, 
-                                                             range=range_db, 
-                                                             valueInputOption=value_input_option, 
-                                                             insertDataOption=insert_data_option, 
-                                                             body=value_range_body)
-                response = req.execute()
-    
-                data['response']=response
-                body_vars["added_to_sheet"]=response['updates']['updatedRows']
-                
-           
-            #send email
-            body_fmt=""
-            if body_vars['added_to_sheet']>0:
-                body_fmt += "The recommendation below has been added to the Drachenwald recommendation tracker.\n"
+    cred_info = current_app.config['GOOGLE_CRED']
 
-            body_fmt += '''
+    # The rows are only built when there is a sheet to write them to.
+    rows = build_sheet_rows(body_vars, award_names_rst) if sheets else []
+    updated_rows = google_services.append_to_sheets(cred_info, sheets, rows)
+    if updated_rows is not None:
+        body_vars['added_to_sheet'] = updated_rows
+
+    body = build_email_body(body_vars)
+    google_services.send_recommendation_email(cred_info, to, [body_vars['your_email']], body)
+    data['body'] = body
+
+
+def build_sheet_rows(body_vars, award_names):
+    """One row per award, in the column order of the recommendation tracker."""
+    return [
+        [body_vars['persona'],
+         '', #real name not available',
+         body_vars['branch'],
+         '',  #region
+         award_name,
+         len(award_names)>1, #multiple or single rec
+         body_vars['date'].strftime("%Y-%m-%d"),
+         body_vars['your_forename']+' '+body_vars['your_surname'],
+         body_vars['your_persona'],
+         body_vars['your_email'],
+         '', #status
+         body_vars['time_served'],
+         body_vars['recommendation_sanitized'],
+         '', #Royalty Notes
+         '', #Awardee OP link
+         body_vars['events'],
+         body_vars['gender'],
+         body_vars['scribe']+ ' ' + body_vars['scribe_email']
+        ]
+        for award_name in award_names
+    ]
+
+
+def build_email_body(body_vars):
+    """The text of the email to the Crowns, wrapped at 72 characters."""
+    body_fmt=""
+    if body_vars['added_to_sheet']>0:
+        body_fmt += "The recommendation below has been added to the Drachenwald recommendation tracker.\n"
+
+    body_fmt += '''
 {your_forename} {your_surname}
 {your_persona}
 {your_email}
@@ -301,58 +278,33 @@ def process_rec(body_vars, crowns, data, award_names_rst, persona_id, person_id)
 Recommendation of {persona}
 '''
 
-            if body_vars['time_served']:
-                body_fmt += '\nTime in the Society: {time_served}'
+    if body_vars['time_served']:
+        body_fmt += '\nTime in the Society: {time_served}'
 
-            if body_vars['gender']:
-                body_fmt += '\nGender: {gender}'
+    if body_vars['gender']:
+        body_fmt += '\nGender: {gender}'
 
-            if body_vars['branch']:
-                body_fmt += '\nBranch: {branch}'
+    if body_vars['branch']:
+        body_fmt += '\nBranch: {branch}'
 
-            body_fmt += '''
+    body_fmt += '''
 For the following awards: {award_names}
 
 {recommendation}
 '''
-            if body_vars['events']:
-                body_fmt += '\nEvents: {events}'
+    if body_vars['events']:
+        body_fmt += '\nEvents: {events}'
 
-            if body_vars['scribe'] or body_vars['scribe_email']:
-                body_fmt += '\nSuggested scribe: {scribe} {scribe_email}'
+    if body_vars['scribe'] or body_vars['scribe_email']:
+        body_fmt += '\nSuggested scribe: {scribe} {scribe_email}'
 
-            body_fmt += '''
+    body_fmt += '''
 
 ========== Pasteable summary ==========
 Date | Recommender's Real Name | Recommender's SCA Name | Recommender's Email Address | SCA Name | Time in the SCA | Gender | Local Group | Awards | Events Person Will Attend | Suggested Scribe Name | Suggested Scribe Email Address | Reason for Recommendation
 {date}|{your_forename} {your_surname}|{your_persona}|{your_email}|{persona}|{time_served}|{gender}|{branch}|{award_names}|{events}|{scribe}|{scribe_email}|{recommendation_sanitized}
 '''
 
-            body = body_fmt.format(**body_vars)
+    body = body_fmt.format(**body_vars)
 
-            body = '\n'.join(itertools.chain.from_iterable(textwrap.wrap(para, width=72) or [''] for para in body.split('\n'))).strip()
-
-
-            scopes = ['https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.compose']
-            cred_info = current_app.config['GOOGLE_CRED']
-            
-            credentials = service_account.Credentials.from_service_account_info(info=cred_info, scopes=scopes)
-            service = build('gmail', 'v1', credentials=credentials.with_subject('recommendations@drachenwald.sca.org'))
-            message = EmailMessage()
-            message.set_content(body)
-            message['To'] = to
-            #message['To'] = [body_vars["your_email"]]
-            message['Cc'] = [body_vars["your_email"]]
-            message['From']= cred_info["client_email"]
-            message['Subject'] = 'Recommendation'
-            
-            encoded_message = base64.urlsafe_b64encode(message.as_bytes()).decode()
-            create_message = {
-                        'raw': encoded_message
-                }
-            # pylint: disable=E1101
-            
-            send_message = (service.users().messages().send
-                                (userId="me", body=create_message).execute())
-            data["body"] = body
- 
+    return '\n'.join(itertools.chain.from_iterable(textwrap.wrap(para, width=72) or [''] for para in body.split('\n'))).strip()
