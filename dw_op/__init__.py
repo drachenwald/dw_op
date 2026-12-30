@@ -46,13 +46,14 @@ def create_app(test_config=None):
     from dw_op.auth import User
     app.config['USERS'] = { x[0]: User(*x) for x in app.config.get('USERS', ()) }
 
-    from dw_op import auth, db, editor, public, recommend, signet
+    from dw_op import auth, db, editor, health, public, recommend, signet
     db.init_app(app)
     app.register_blueprint(public.bp)
     app.register_blueprint(recommend.bp)
     app.register_blueprint(signet.bp)
     app.register_blueprint(auth.bp)
     app.register_blueprint(editor.bp)
+    app.register_blueprint(health.bp)
 
     app.register_error_handler(Exception, handle_exception)
     app.add_template_filter(paragraphize, 'paragraphize')

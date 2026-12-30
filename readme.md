@@ -186,6 +186,9 @@ Production runs at https://op.drachenwald.org/ on the Drachenwald VPS, from the
 - The `Dockerfile` builds the production image (gunicorn serving `viewer:app`). The
   GitHub Actions workflow publishes it to `ghcr.io/drachenwald/dw_op:main` on every push to
   `main`. `docker-compose.yml` and `sql-init/` in this repo are for local development only.
+- `/healthz` answers `200 ok` when the app can reach its database, and `503 unavailable`
+  when it can't. The image's `HEALTHCHECK` uses it, so `docker ps` shows the container as
+  `healthy` or `unhealthy`.
 - The database is MariaDB, in its own container (`op-db` in dw-docker).
 - The production `config.py` (database password file, users, Google service account key,
   crown emails and sheets) is not in this repo or the image. dw-docker mounts it over

@@ -37,7 +37,7 @@ def test_each_app_gets_its_own_secret_key():
     'public.op', 'public.reigns', 'public.armorial', 'public.search',
     'recommend.recommend', 'signet.backlog', 'auth.login', 'auth.logout',
     'editor.api_tables', 'editor.api_table', 'editor.api_table_id',
-    'editor.show_posthorn_editor', 'editor.show_signet_editor', 'static',
+    'editor.show_posthorn_editor', 'editor.show_signet_editor', 'health.healthz', 'static',
 ])
 def test_endpoint_exists(app, endpoint):
     assert endpoint in app.view_functions
@@ -74,5 +74,5 @@ def test_urls_unchanged(app):
         '/awards', '/date', '/award', '/crown', '/op', '/reigns', '/armorial',
         '/search', '/recommend', '/signet/backlog', '/login', '/logout',
         '/api/tables', '/api/<table>', '/api/<table>/<int:id>',
-        '/posthorn/editor', '/signet/editor', '/static/<path:filename>',
+        '/posthorn/editor', '/signet/editor', '/healthz', '/static/<path:filename>',
     ])

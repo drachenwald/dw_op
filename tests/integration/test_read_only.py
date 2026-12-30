@@ -58,3 +58,16 @@ def test_replacement_connections_are_read_only_too(real_app):
             with pytest.raises(DBAPIError) as error:
                 conn.execute(text(WRITE))
     assert_refused(error)
+
+
+def test_healthz_ok_with_the_real_engine(real_app):
+    assert real_app.test_client().get('/healthz').status_code == 200
+
+
+def test_healthz_unavailable_when_the_database_cannot_be_reached(db_config):
+    app = create_app(dict(db_config, DB_PORT=1, TESTING=True, SECRET_KEY='test'))
+
+    response = app.test_client().get('/healthz')
+
+    assert response.status_code == 503
+    assert response.get_data(as_text=True) == 'unavailable\n'

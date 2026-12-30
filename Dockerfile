@@ -22,6 +22,10 @@ RUN groupadd -g 10001 op && useradd -M -u 10001 -g op op \
 USER op
 
 EXPOSE 8000
+# /healthz answers 200 when the app can reach its database. The slim image
+# has no curl, so Python asks; urlopen fails on any other status.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
 # One worker: without a fixed SECRET_KEY each worker would get its own random
 # session key. Threads handle concurrent requests. No control socket: the
 # user has no home folder for it, and nothing here uses it.
