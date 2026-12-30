@@ -5,10 +5,10 @@ from urllib.parse import unquote
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from sqlalchemy import and_, func, select
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, joinedload
 
 from dw_op import db
-from dw_op.models import Award, AwardType, Crown, Event, Person, Persona, Region, Reign, Title
+from dw_op.models import Award, AwardType, Crown, Event, Person, Persona, Reign
 from dw_op.search import search_modern, search_persona, stripped, throw_if
 
 bp = Blueprint('public', __name__)
@@ -40,7 +40,7 @@ def award_rows(name_of=Persona, crown_required=False):
     )
     query = query.join(Award.crown) if crown_required else query.outerjoin(Award.crown)
     if name_of is current:
-        query = query.join(current, current.person_id == Persona.person_id).where(current.official == 1)
+        query = query.join(current, current.person_id == Persona.person_id).where(current.is_official)
     return query
 
 
@@ -65,30 +65,18 @@ def persona(name):
     uname = unquote(name)
     s = db.session()
 
-    rows = s.execute(
-        select(Persona, Person, Region.name, Title)
-        .join(Persona.person)
-        .join(Person.region)
-        .outerjoin(Title, and_(Title.persona_id == Persona.id, Title.main == True))  # noqa: E712
+    persona = s.scalars(
+        select(Persona)
         .where(Persona.name == uname)
-    ).all()
-    persona, person, region, main_title = rows[0]
-
-    # The person's official persona; without one, the persona asked for.
-    official = s.scalars(select(Persona).where(Persona.person_id == person.id, Persona.official == 1)).first() or persona
-    other = [p.name for p in s.scalars(
-        select(Persona).where(Persona.person_id == person.id, Persona.id != official.id).order_by(Persona.id.desc()))]
-    alt_titles = [t.title for t in s.scalars(
-        select(Title).where(Title.persona_id == official.id,
-                            func.coalesce(Title.main, False) != True,  # noqa: E712
-                            func.coalesce(Title.display_title, False) == True)  # noqa: E712
-        .order_by(Title.id))]
-
-    show_mod = person.consent == 'same page'
-    mod_name = ''
-    if show_mod:
-        # As concat() did: no name when a part is missing.
-        mod_name = None if None in (person.forename, person.surname) else '%s %s' % (person.forename, person.surname)
+        .options(joinedload(Persona.person).joinedload(Person.region),
+                 # every persona of the person, with titles: for the official
+                 # persona, the other names and the titles below
+                 joinedload(Persona.person).selectinload(Person.personae).selectinload(Persona.titles))
+    ).first()
+    if persona is None:
+        raise LookupError('No persona called %r' % uname)
+    person = persona.person
+    official = persona.official_persona
 
     emblazon = person.emblazon
     if emblazon:
@@ -112,20 +100,20 @@ def persona(name):
     return render_template(
         'persona.html',
         name=official.name,
-        other=other,
-        region=region,
-        has_modname=person.surname is not None or person.forename is not None,
+        other=persona.other_names,
+        region=person.region.name,
+        has_modname=person.has_modern_name,
         blazon=person.blazon,
         emblazon=emblazon,
         awards=awards,
         persona_id=official.id,
         arms_path=emblazon,
         highest=highest,
-        pronouns=persona.pronouns if persona.display_pronouns else '',
-        title=main_title.title if main_title and main_title.display_title else '',
-        alt_titles=alt_titles,
-        mod_name=mod_name,
-        show_mod=show_mod
+        pronouns=persona.shown_pronouns,
+        title=persona.shown_title,
+        alt_titles=official.alternative_titles,
+        mod_name=person.modern_name if person.shows_modern_name else '',
+        show_mod=person.shows_modern_name
     )
 
 
@@ -299,7 +287,7 @@ def order_of_precedence(min_precedence):
                                  Award.date > earlier.c.date))
         .join(current, current.person_id == Persona.person_id)
         .where(higher.c.precedence.is_(None), earlier.c.date.is_(None),
-               AwardType.precedence >= min_precedence, current.official == 1)
+               AwardType.precedence >= min_precedence, current.is_official)
         .order_by(AwardType.precedence.desc(), Award.date, current.name)
     )
 
@@ -330,7 +318,7 @@ def armorial():
         select(Persona.name, Person.emblazon)
         .select_from(Person)
         .join(Person.personae)
-        .where(Person.emblazon.is_not(None), Person.emblazon != '', Persona.official == 1)
+        .where(Person.emblazon.is_not(None), Person.emblazon != '', Persona.is_official)
         .order_by(Persona.name))
 
     return render_template(

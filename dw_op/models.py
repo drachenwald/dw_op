@@ -11,14 +11,28 @@ MariaDB's collation does; see collation.py.
 """
 
 import datetime
+import re
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, func
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, and_, func, or_
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from dw_op.collation import names_text
 
 LISTED = ('same page', 'seperate pages')  # consent to show the modern name
 CONSENT = LISTED + ("don't show",)
+
+ISO_DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
+
+
+def parse_date(text):
+    """The date in text (YYYY-MM-DD), or None if it is not a valid one."""
+    if text is None or not ISO_DATE.fullmatch(text):
+        return None
+    try:
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        return None
 
 
 class Base(DeclarativeBase):
@@ -61,6 +75,16 @@ class AwardType(Base):
     group: Mapped[Group] = relationship()
     category: Mapped[AwardCategory | None] = relationship()
 
+    @hybrid_property
+    def can_be_recommended(self):
+        """Open (or not closed) and marked recommendable."""
+        return self.open in (1, None) and bool(self.recommendable)
+
+    @can_be_recommended.inplace.expression
+    @classmethod
+    def _can_be_recommended(cls):
+        return and_(or_(cls.open == 1, cls.open.is_(None)), cls.recommendable == True)  # noqa: E712
+
 
 class Crown(Base):
     """A royal couple (or one sovereign) who gave awards."""
@@ -96,6 +120,37 @@ class Person(Base):
     region: Mapped[Region] = relationship()
     personae: Mapped[list['Persona']] = relationship(back_populates='person', order_by='Persona.id')
 
+    @hybrid_property
+    def listed(self):
+        """Agreed to be found by their modern name."""
+        return self.consent in LISTED
+
+    @listed.inplace.expression
+    @classmethod
+    def _listed(cls):
+        return cls.consent.in_(LISTED)
+
+    @property
+    def official_persona(self):
+        """The persona marked official, or None if there is none."""
+        return next((p for p in self.personae if p.official == 1), None)
+
+    @property
+    def has_modern_name(self):
+        return self.surname is not None or self.forename is not None
+
+    @property
+    def shows_modern_name(self):
+        """Agreed to have the modern name on the persona page."""
+        return self.consent == 'same page'
+
+    @property
+    def modern_name(self):
+        """'Forename Surname', or None when a part is missing."""
+        if self.forename is None or self.surname is None:
+            return None
+        return '%s %s' % (self.forename, self.surname)
+
 
 class Persona(Base):
     """A name someone is known by. One persona per person is official."""
@@ -110,6 +165,41 @@ class Persona(Base):
 
     person: Mapped[Person] = relationship(back_populates='personae')
     titles: Mapped[list['Title']] = relationship(order_by='Title.id')
+
+    @hybrid_property
+    def is_official(self):
+        return self.official == 1
+
+    @property
+    def official_persona(self):
+        """The person's official persona; without one, this persona."""
+        return self.person.official_persona or self
+
+    @property
+    def other_names(self):
+        """The person's other personae, newest first."""
+        official = self.official_persona
+        return [p.name for p in reversed(self.person.personae) if p is not official]
+
+    @property
+    def main_title(self):
+        return next((t for t in self.titles if t.main), None)
+
+    @property
+    def shown_title(self):
+        """The main title, if it is to be shown; else ''."""
+        title = self.main_title
+        return title.title if title is not None and title.display_title else ''
+
+    @property
+    def alternative_titles(self):
+        """Titles to show besides the main one."""
+        return [t.title for t in self.titles if not t.main and t.display_title]
+
+    @property
+    def shown_pronouns(self):
+        """The pronouns, if they are to be shown; else ''."""
+        return self.pronouns if self.display_pronouns else ''
 
 
 class Title(Base):
@@ -152,6 +242,11 @@ class Award(Base):
 
     type: Mapped[AwardType] = relationship()
     persona: Mapped[Persona] = relationship()
+
+    @property
+    def given_on(self):
+        """The date as a date, or None if it is not a valid one."""
+        return parse_date(self.date)
     crown: Mapped[Crown | None] = relationship()
     event: Mapped[Event | None] = relationship()
 
@@ -163,6 +258,19 @@ class Reign(Base):
     sov2: Mapped[str | None] = mapped_column(names_text())
     begin: Mapped[str | None] = mapped_column(names_text())
     end: Mapped[str | None] = mapped_column(names_text())
+
+    @property
+    def begins_on(self):
+        return parse_date(self.begin)
+
+    @property
+    def ends_on(self):
+        return parse_date(self.end)
+
+    @property
+    def ongoing(self):
+        """No end yet: the current reign."""
+        return self.end in (None, '')
 
     @property
     def sovereigns(self):

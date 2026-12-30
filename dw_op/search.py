@@ -7,7 +7,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
 from dw_op import db
-from dw_op.models import LISTED, Person, Persona
+from dw_op.models import Person, Persona
 
 
 class FormError(Exception):
@@ -19,7 +19,7 @@ class FormError(Exception):
 def search_modern(surname, forename):
     query = (
         select(Person.id, Person.surname, Person.forename)
-        .where(Person.consent.in_(LISTED))
+        .where(Person.listed)
         .order_by(Person.surname, Person.forename)
     )
     if surname:
@@ -69,7 +69,7 @@ def db_search_persona(name):
         select(p1.person_id, p1.id, func.aggregate_strings(p2.name, ', ').label('alt_names'), p1.name)
         .select_from(p1)
         .outerjoin(p2, and_(p1.person_id == p2.person_id, p2.official == 0))
-        .where(p1.official == 1)
+        .where(p1.is_official)
         .group_by(p1.id, p1.person_id, p1.name)
         .subquery('p_full')
     )

@@ -15,12 +15,11 @@ from collections import namedtuple
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from dw_op.models import Award, AwardType, Base, Event, Persona, Reign, Title
+from dw_op.models import Award, AwardType, Base, Event, Persona, Reign, Title, parse_date
 
 Check = namedtuple('Check', 'name description run')
 CHECKS = []
 
-ISO_DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
 YEAR_IN_NAME = re.compile(r'\b(1[89]\d\d|20\d\d)\b')
 
 
@@ -29,16 +28,6 @@ def check(description):
         CHECKS.append(Check(run.__name__, description, run))
         return run
     return register
-
-
-def parse_date(text):
-    """The date in text (YYYY-MM-DD), or None if it is not a valid one."""
-    if text is None or not ISO_DATE.fullmatch(text):
-        return None
-    try:
-        return datetime.date.fromisoformat(text)
-    except ValueError:
-        return None
 
 
 @check('People with no official persona: pages and searches fall back to the persona asked for.')
@@ -55,7 +44,7 @@ def people_without_official_persona(session):
 def people_with_several_official_personae(session):
     rows = session.execute(
         select(Persona.person_id, func.aggregate_strings(Persona.name, ', '))
-        .where(Persona.official == 1)
+        .where(Persona.is_official)
         .group_by(Persona.person_id)
         .having(func.count() > 1)
         .order_by(Persona.person_id))
@@ -124,11 +113,11 @@ def award_types_with_the_same_name(session):
 def reigns_with_bad_dates(session):
     found, ongoing = [], []
     for reign in session.scalars(select(Reign).order_by(Reign.id)):
-        begin, end = parse_date(reign.begin), parse_date(reign.end)
+        begin, end = reign.begins_on, reign.ends_on
         label = 'reign %s (%s and %s)' % (reign.id, reign.sov1, reign.sov2)
         if begin is None:
             found.append('%s: begins %r' % (label, reign.begin))
-        if reign.end in (None, ''):
+        if reign.ongoing:
             ongoing.append(label)
         elif end is None:
             found.append('%s: ends %r' % (label, reign.end))

@@ -244,8 +244,7 @@ def awards_to_recommend(persona_id, branch_ids, categories):
         .where(
             or_(
                 and_(AwardType.group_id.in_(branch_ids),
-                     or_(AwardType.open == 1, AwardType.open.is_(None)),
-                     AwardType.recommendable == True,  # noqa: E712
+                     AwardType.can_be_recommended,
                      AwardType.category_id.in_(categories)),
                 AwardType.id == 1),
             or_(received.c.id.is_(None), AwardType.repeatable == True))  # noqa: E712
