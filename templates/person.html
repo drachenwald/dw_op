@@ -19,15 +19,15 @@
         {% for i in awards -%}
           <div class="accordion-item">
             <div class="accordion-header">
-              <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-{{i[1] | urlencode}}-{{i[2] | urlencode}}" aria-expanded="false" aria-controls="collapse-{{i[1] | urlencode}}-{{i[2] | urlencode}}">
+              <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-{{i.date | urlencode}}-{{i.crown | urlencode}}" aria-expanded="false" aria-controls="collapse-{{i.date | urlencode}}-{{i.crown | urlencode}}">
                 <div class="d-flex w-100 justify-content-between">
-                  <h5>{{i[0]}}</h5>
-                  <span class="text-muted me-3">{{i[1]}}</span>
+                  <h5>{{i.award}}</h5>
+                  <span class="text-muted me-3">{{i.date}}</span>
                 </div>
               </button>
             </div>
-            <div id="collapse-{{i[1] | urlencode}}-{{i[2] | urlencode}}" class="accordion-collapse collapse p-3" data-bs-parent="#awardlist">
-              Awarded at <strong>{{i[3]}}</strong> by <strong>{{i[2]}}</strong><br />
+            <div id="collapse-{{i.date | urlencode}}-{{i.crown | urlencode}}" class="accordion-collapse collapse p-3" data-bs-parent="#awardlist">
+              Awarded at <strong>{{i.event}}</strong> by <strong>{{i.crown}}</strong><br />
             </div>
           </div>
         {% endfor %}

@@ -17,8 +17,8 @@
       <ul class="list-group col-12 col-md-8 col-lg-6" id="awardlist">
         {% for i in data['awards'] %}
           <li class="list-group-item d-flex justify-content-between align-items-start">
-            <span>{{i[0]}}</span>
-            <span class="text-muted">{{i[1]}}</span>
+            <span>{{i.award}}</span>
+            <span class="text-muted">{{i.date}}</span>
           </li>
         {% endfor %}
       </ul>
@@ -58,10 +58,10 @@
         </li>
 
         {% for i in gi %}
-          <label class="form-check-label" for="award_{{i[0]}}">
-            <li class="list-group-item" {% if i[4] != None %}data-bs-toggle="tooltip" data-bs-title="{{i[4]}}"{% endif %}>
-              <input class="form-check-input me-1" id="award_{{i[0]}}" name="awards[]" value="{{i[0]}}" type="checkbox">
-              {{i[1]}}{% if i[4] != None %}<sup><span class="material-icons">info</span></sup>{% endif %}
+          <label class="form-check-label" for="award_{{i.id}}">
+            <li class="list-group-item" {% if i.tooltip != None %}data-bs-toggle="tooltip" data-bs-title="{{i.tooltip}}"{% endif %}>
+              <input class="form-check-input me-1" id="award_{{i.id}}" name="awards[]" value="{{i.id}}" type="checkbox">
+              {{i.name}}{% if i.tooltip != None %}<sup><span class="material-icons">info</span></sup>{% endif %}
             </li>
           </label>
         {% endfor %}
@@ -146,8 +146,8 @@ var a = [
 {%- for g, gi in data['unawards'].items() %}
   {% for i in gi %}
   [
-    document.getElementById('award_{{i[0]}}'),
-    document.getElementById('crown_{{i[2]}}')
+    document.getElementById('award_{{i.id}}'),
+    document.getElementById('crown_{{i.group_id}}')
   ],
   {% endfor %}
 {% endfor -%}

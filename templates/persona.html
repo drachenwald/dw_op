@@ -38,12 +38,12 @@
                 {% if highest %}
           <p>
             Highest award received is
-            <b>{{ highest[0][1] }}</b>
-            from <b>{{ highest[0][3] }}</b>.
+            <b>{{ highest[0].award }}</b>
+            from <b>{{ highest[0].crown }}</b>.
           </p>
         {% endif %}
 
-        <form method="post" action="{{ url_for('recommend') }}">
+        <form method="post" action="{{ url_for('recommend.recommend') }}">
 		<input type="hidden" name="state" value="0"/> 
         <input id="origin" name="origin" type="hidden" value="persona">
 			            <input name="persona" type="hidden" value="{{persona_id}}"/></td>
