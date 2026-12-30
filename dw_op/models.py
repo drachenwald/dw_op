@@ -5,15 +5,16 @@ Some links the code relies on have no foreign key in the database, such
 as award_types.group_id and personae.person_id; the ForeignKey here only
 tells SQLAlchemy how the tables join.
 
-Dates of awards and reigns are text (YYYY-MM-DD) in the database, and
-stay text here. Text compares without regard to case or accents, as
-MariaDB's collation does; see collation.py.
+Dates of awards and reigns are text (YYYY-MM-DD) in the database. They
+come back as StoredDate: the text as stored, with .date for the date
+itself (see DateText). Text compares without regard to case or accents,
+as MariaDB's collation does; see collation.py.
 """
 
 import datetime
 import re
 
-from sqlalchemy import TIMESTAMP, Boolean, Date, Enum, ForeignKey, Integer, and_, func, or_, text
+from sqlalchemy import TIMESTAMP, Boolean, Date, Enum, ForeignKey, Integer, Text, TypeDecorator, and_, func, or_, text
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -23,16 +24,61 @@ LISTED = ('same page', 'seperate pages')  # consent to show the modern name
 CONSENT = LISTED + ("don't show",)
 
 ISO_DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
+# What people type: 2020-05-01, 2020-5-1, 2020/05/01, 2020.5.1 or 20200501.
+TYPED_DATE = re.compile(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|(\d{4})(\d{2})(\d{2})')
 
 
 def parse_date(text):
-    """The date in text (YYYY-MM-DD), or None if it is not a valid one."""
+    """The date in text as stored (YYYY-MM-DD), or None if it is not a valid one."""
+    if isinstance(text, datetime.date):
+        return text
     if text is None or not ISO_DATE.fullmatch(text):
         return None
     try:
         return datetime.date.fromisoformat(text)
     except ValueError:
         return None
+
+
+def parse_typed_date(text):
+    """A date as someone typed it (see TYPED_DATE), or None if it is not one.
+
+    MariaDB's date() reads these too; SQLite's does not, so the app reads
+    them itself, the same on every database.
+    """
+    match = TYPED_DATE.fullmatch((text or '').strip())
+    if not match:
+        return None
+    year, month, day = (int(part) for part in match.groups() if part is not None)
+    try:
+        return datetime.date(year, month, day)
+    except ValueError:
+        return None
+
+
+class StoredDate(str):
+    """A date column's text, as stored, and so as the pages show it.
+
+    .date is the date, or None when the text is not a valid date (see
+    check_data). It stays text so that pages show, compare and sort it
+    as before, also when it is not valid.
+    """
+
+    @property
+    def date(self):
+        return parse_date(str(self))
+
+
+class DateText(TypeDecorator):
+    """A date kept as YYYY-MM-DD text: reads as StoredDate, and takes a date or text."""
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return value.isoformat() if isinstance(value, datetime.date) else value
+
+    def process_result_value(self, value, dialect):
+        return None if value is None else StoredDate(value)
 
 
 class Base(DeclarativeBase):
@@ -236,7 +282,7 @@ class Award(Base):
     persona_id: Mapped[int] = mapped_column(ForeignKey('personae.id'))
     crown_id: Mapped[int | None] = mapped_column(ForeignKey('crowns.id'))
     event_id: Mapped[int | None] = mapped_column(ForeignKey('events.id'))
-    date: Mapped[str | None] = mapped_column(names_text())
+    date: Mapped[str | None] = mapped_column(DateText)
     scribe_id: Mapped[int | None] = mapped_column(ForeignKey('scribes.id'))
     scroll_status_id: Mapped[int | None] = mapped_column(ForeignKey('scroll_status.id'))
     scroll_updated: Mapped[str | None] = mapped_column(names_text())
@@ -261,8 +307,8 @@ class Reign(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     sov1: Mapped[str | None] = mapped_column(names_text())
     sov2: Mapped[str | None] = mapped_column(names_text())
-    begin: Mapped[str | None] = mapped_column(names_text())
-    end: Mapped[str | None] = mapped_column(names_text())
+    begin: Mapped[str | None] = mapped_column(DateText)
+    end: Mapped[str | None] = mapped_column(DateText)
 
     @property
     def begins_on(self):

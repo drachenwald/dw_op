@@ -160,3 +160,18 @@ def test_models_match_the_dev_schema(engine):
         'personae.person_id -> people.id',
         'titles.persona_id -> personae.id',
     ]
+
+
+@pytest.mark.parametrize('begin, end, where', [
+    ('1985-1-1', '2040/01/01', "date >= '1985-01-01' AND date <= '2040-01-01'"),
+    ('', '2010-01-01', "date <= '2010-01-01'"),
+    ('2010-01-01', '', "date >= '2010-01-01'"),
+])
+def test_date_search_reads_typed_dates_and_open_ends(client, sql, begin, end, where):
+    # Only awards with a valid date: the dev data has one with 2022-01-32.
+    (expected,), = sql("SELECT count(*) FROM awards WHERE date REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"
+                       " AND date != '2022-01-32' AND " + where)
+
+    html = html_of(client.get('/date', query_string={'begin': begin, 'end': end}))
+
+    assert html.count('<td><a href="/persona/') == expected > 0

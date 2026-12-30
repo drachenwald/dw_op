@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from dw_op.models import Award, AwardType, Person, Persona, Reign, Title, parse_date
+from dw_op.models import Award, AwardType, Person, Persona, Reign, StoredDate, Title, parse_date, parse_typed_date
 
 
 def person_with(*personae, **fields):
@@ -95,3 +95,34 @@ def test_hybrids_in_sql(db):
         assert session.scalars(select(Person.id).where(Person.listed).order_by(Person.id)).all() == [7, 8]
         assert session.scalars(select(Persona.id).where(Persona.is_official).order_by(Persona.id)).all() == [70, 80, 90]
         assert session.scalars(select(AwardType.id).where(AwardType.can_be_recommended).order_by(AwardType.id)).all() == [1, 14]
+
+
+def test_stored_date_is_the_text_with_the_date_beside_it():
+    good, bad = StoredDate('2020-05-01'), StoredDate('2022-01-32')
+
+    assert good == '2020-05-01' and str(good) == '2020-05-01' and isinstance(good, str)
+    assert good.date == datetime.date(2020, 5, 1)
+    assert bad == '2022-01-32' and bad.date is None
+    assert sorted([bad, good]) == ['2020-05-01', '2022-01-32']  # sorts as text, valid or not
+
+
+def test_date_columns_read_as_stored_dates_and_take_dates(db):
+    db.add(Award(id=9, type_id=1, persona_id=80, event_id=1, date=datetime.date(2021, 3, 4)),
+           Award(id=10, type_id=1, persona_id=80, event_id=1, date='2022-01-32'))
+    with Session(bind=db.connection) as session:
+        stored = dict(session.execute(select(Award.id, Award.date).where(Award.id.in_([1, 9, 10]))).all())
+
+    assert stored == {1: '2020-05-01', 9: '2021-03-04', 10: '2022-01-32'}
+    assert all(isinstance(value, StoredDate) for value in stored.values())
+    assert [stored[i].date for i in (1, 9, 10)] == [datetime.date(2020, 5, 1), datetime.date(2021, 3, 4), None]
+    assert db.execute('SELECT date FROM awards WHERE id = 9').scalar() == '2021-03-04'  # kept as text
+
+
+@pytest.mark.parametrize('typed, date', [
+    ('2020-05-01', datetime.date(2020, 5, 1)), ('2020-5-1', datetime.date(2020, 5, 1)),
+    ('2020/05/01', datetime.date(2020, 5, 1)), ('2020.5.1', datetime.date(2020, 5, 1)),
+    ('20200501', datetime.date(2020, 5, 1)), (' 2020-05-01 ', datetime.date(2020, 5, 1)),
+    ('2020-02-30', None), ('2020-13-01', None), ('1/5/2020', None), ('2020-05', None), ('', None), (None, None),
+])
+def test_parse_typed_date(typed, date):
+    assert parse_typed_date(typed) == date

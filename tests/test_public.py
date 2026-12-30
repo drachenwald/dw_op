@@ -111,6 +111,39 @@ def test_date(client, db):
     assert 'Aelfric' not in html  # 2001
 
 
+@pytest.mark.parametrize('begin, end', [('2020-5-1', '2020-5-1'), ('2020/05/01', '20200501')])
+def test_date_reads_dates_as_people_type_them(client, db, begin, end):
+    html = html_of(client.get('/date?begin=%s&end=%s' % (begin, end)))
+
+    assert 'href="/persona/Aelfwynn"' in html
+
+
+@pytest.mark.parametrize('begin, end, found, not_found', [
+    ('', '2000-12-31', ['Duke Bjorn'], ['Aelfric', 'Aelfwynn']),
+    ('2001-01-01', '', ['Aelfric', 'Aelfwynn'], ['Duke Bjorn']),
+])
+def test_date_with_an_open_end(client, db, begin, end, found, not_found):
+    html = html_of(client.get('/date?begin=%s&end=%s' % (begin, end)))
+
+    assert all('href="/persona/%s"' % name.replace(' ', '%20') in html for name in found)
+    assert not any('href="/persona/%s"' % name.replace(' ', '%20') in html for name in not_found)
+
+
+@pytest.mark.parametrize('begin, end', [('2020-02-30', '2020-12-31'), ('2020-01-01', 'soon'), ('soon', 'later')])
+def test_date_without_valid_dates_finds_nothing(client, db, begin, end):
+    html = html_of(client.get('/date?begin=%s&end=%s' % (begin, end)))
+
+    assert 'href="/persona/' not in html
+    assert db.statements == []  # nothing to ask the database
+
+
+def test_date_leaves_out_awards_without_a_valid_date(client, db):
+    db.add(Award(id=9, type_id=14, persona_id=80, event_id=1, date='2020-05-32'))
+
+    for query in ('begin=2020-01-01&end=2020-12-31', 'begin=&end=2020-12-31', 'begin=2020-01-01&end='):
+        assert 'Order of the Panache' not in html_of(client.get('/date?' + query))
+
+
 def test_award_matches_part_of_the_name_in_any_case(client, db):
     html = html_of(client.get('/award?award=ARMS'))
 

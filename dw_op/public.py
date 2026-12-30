@@ -1,14 +1,15 @@
 """Public pages: front page, search, persona pages, award lists, reigns, armorial."""
 
+import datetime
 import itertools
 from urllib.parse import unquote
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
-from sqlalchemy import and_, func, select
+from sqlalchemy import Date, and_, func, select
 from sqlalchemy.orm import aliased, joinedload
 
 from dw_op import db
-from dw_op.models import Award, AwardType, Crown, Event, Person, Persona, Reign
+from dw_op.models import Award, AwardType, Crown, Event, Person, Persona, Reign, parse_typed_date
 from dw_op.search import search_modern, search_persona, stripped, throw_if
 
 bp = Blueprint('public', __name__)
@@ -186,10 +187,18 @@ def date():
     begin = request.args['begin'].strip()
     end = request.args['end'].strip()
 
-    results = db.query(
-        award_rows()
-        .where(func.date(begin) <= func.date(Award.date), func.date(Award.date) <= func.date(end))
-        .order_by(Award.date, Persona.name, AwardType.name))
+    # An empty begin or end leaves that side open; a date that cannot be
+    # read finds nothing.
+    first, last = parse_typed_date(begin), parse_typed_date(end)
+    results = []
+    if (first or not begin) and (last or not end):
+        given_on = func.date(Award.date, type_=Date)  # NULL where the text is not a date
+        query = award_rows().where(given_on.is_not(None))
+        if first:
+            query = query.where(given_on >= first)
+        if last:
+            query = query.where(given_on <= last)
+        results = db.query(query.order_by(Award.date, Persona.name, AwardType.name))
 
     return render_template(
         'date.html',
@@ -293,15 +302,15 @@ def order_of_precedence(min_precedence):
 
 
 # Drachenwald became a kingdom on this day; reigns before it were of the principality.
-KINGDOM_SINCE = '1993-06-05'
+KINGDOM_SINCE = datetime.date(1993, 6, 5)
 
 
 @bp.route('/reigns', methods=['GET'])
 def reigns():
     s = db.session()
-    began = func.date(Reign.begin)
-    principality = s.scalars(select(Reign).where(began < func.date(KINGDOM_SINCE)).order_by(Reign.begin)).all()
-    kingdom = s.scalars(select(Reign).where(began >= func.date(KINGDOM_SINCE)).order_by(Reign.begin)).all()
+    began = func.date(Reign.begin, type_=Date)
+    principality = s.scalars(select(Reign).where(began < KINGDOM_SINCE).order_by(Reign.begin)).all()
+    kingdom = s.scalars(select(Reign).where(began >= KINGDOM_SINCE).order_by(Reign.begin)).all()
 
     return render_template(
         'reigns.html',
