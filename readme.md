@@ -65,6 +65,19 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
+The tables are described as SQLAlchemy ORM classes in `dw_op/models.py`, and the
+pages query through them. The SQL works on MariaDB and SQLite. Names compare
+without regard to case or accents, as MariaDB's collation does; `dw_op/collation.py`
+gives SQLite the same behaviour. The unit tests run on an SQLite database in
+memory, filled from `tests/sample_data.py`.
+
+To run the app on SQLite, copy the database into a file and point `DW_OP_DB_URL` at it:
+
+```shell
+python -m dw_op.copy_db mysql+mysqlconnector://op:op@127.0.0.1:3306/drachdb sqlite:///op.sqlite
+DW_OP_DB_URL=sqlite:///op.sqlite flask --app viewer run
+```
+
 The tests in `tests/integration` run the app's SQL against MariaDB. They are
 skipped unless `DW_OP_TEST_DB_HOST` is set, and need a database loaded from
 `sql-init/`, such as the one `docker-compose up` starts:
