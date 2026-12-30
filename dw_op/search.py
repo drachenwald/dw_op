@@ -59,7 +59,11 @@ def normalize(s):
 
 
 def db_search_persona(name):
-    """Official personae matching name (or with that persona id), with their other names."""
+    """Official personae matching name (or with that persona id), with their other names.
+
+    A person without an official persona is listed under the persona that
+    matched.
+    """
     p, p1, p2 = aliased(Persona, name='p'), aliased(Persona, name='p1'), aliased(Persona, name='p2')
     p_full = (
         select(p1.person_id, p1.id, func.aggregate_strings(p2.name, ', ').label('alt_names'), p1.name)
@@ -69,12 +73,13 @@ def db_search_persona(name):
         .group_by(p1.id, p1.person_id, p1.name)
         .subquery('p_full')
     )
+    shown_name = func.coalesce(p_full.c.name, p.name).label('name')
     query = (
-        select(p_full.c.id, p_full.c.name, p_full.c.person_id, p_full.c.alt_names)
+        select(func.coalesce(p_full.c.id, p.id).label('id'), shown_name, p.person_id, p_full.c.alt_names)
         .distinct()
         .select_from(p)
         .outerjoin(p_full, p.person_id == p_full.c.person_id)
-        .order_by(p_full.c.name)
+        .order_by(shown_name)
     )
     if name.isnumeric():
         query = query.where(p.id == name)

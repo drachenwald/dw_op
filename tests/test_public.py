@@ -228,3 +228,36 @@ def test_search_ignores_case_and_accents(client, db, form):
 
     assert response.status_code == 302
     assert response.headers['Location'] in ('/person/%C3%85str%C3%B6m/%C3%96rjan', '/persona/%C3%8Done')
+
+
+def add_person_without_official_persona(db):
+    # As in the dev data: James is a persona, but not the official one.
+    db.add(Person(id=12, region_id=1))
+    db.add(Persona(id=120, name='James', person_id=12, official=0, search_name='James'))
+
+
+def test_search_finds_a_persona_without_an_official_one(client, db):
+    add_person_without_official_persona(db)
+
+    response = client.post('/search', data={'persona': 'jam'})
+
+    assert response.status_code == 302
+    assert response.headers['Location'] == '/persona/James'
+
+
+def test_search_lists_a_persona_without_an_official_one_among_others(client, db):
+    add_person_without_official_persona(db)
+
+    html = html_of(client.post('/search', data={'persona': 'e'}))
+
+    assert html.index('Aelfwynn') < html.index('James')
+    assert 'href="/persona/James"' in html
+
+
+def test_persona_page_without_an_official_persona(client, db):
+    add_person_without_official_persona(db)
+
+    html = html_of(client.get('/persona/James'))
+
+    assert '<title>James</title>' in html
+    assert 'value="120"' in html

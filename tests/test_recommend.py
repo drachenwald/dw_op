@@ -244,3 +244,14 @@ def test_step_2_names_the_chosen_crowns_and_awards(client, db, google):
     body = google.sent[0]['body']
     awards = body.split('For the following awards: ')[1].split('\n')[0]
     assert sorted(awards.split(', ')) == ['Award of Arms', 'Order of the Panache']
+
+
+def test_step_0_finds_a_persona_without_an_official_one(client, db):
+    from dw_op.models import Person, Persona
+    db.add(Person(id=12, region_id=1))
+    db.add(Persona(id=120, name='James', person_id=12, official=0, search_name='James'))
+
+    response = client.post('/recommend', data={'state': '0', 'persona': 'James', 'origin': 'recommend'})
+
+    assert response.status_code == 200
+    assert 'value="120"' in response.get_data(as_text=True)

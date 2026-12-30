@@ -132,3 +132,16 @@ def test_search_page_lists_crowns(client, sql):
     [(crown,)] = sql('SELECT name FROM crowns ORDER BY name LIMIT 1')
 
     assert escape(crown) in html_of(client.get('/search'))
+
+
+def test_persona_without_an_official_one_can_be_found_and_shown(client, sql):
+    # In the dev data, James is the only persona of a person, and not official.
+    (official,), = sql("SELECT count(*) FROM personae AS p JOIN personae AS o"
+                       " ON o.person_id = p.person_id AND o.official = 1 WHERE p.name = 'James'")
+    assert official == 0
+
+    html = html_of(client.post('/search', data={'persona': 'e'}))
+    assert 'href="/persona/James"' in html
+
+    assert client.post('/search', data={'persona': 'James'}).headers['Location'] == '/persona/James'
+    assert '<title>James</title>' in html_of(client.get('/persona/James'))

@@ -74,7 +74,8 @@ def persona(name):
     ).all()
     persona, person, region, main_title = rows[0]
 
-    official = s.scalars(select(Persona).where(Persona.person_id == person.id, Persona.official == 1)).all()[0]
+    # The person's official persona; without one, the persona asked for.
+    official = s.scalars(select(Persona).where(Persona.person_id == person.id, Persona.official == 1)).first() or persona
     other = [p.name for p in s.scalars(
         select(Persona).where(Persona.person_id == person.id, Persona.id != official.id).order_by(Persona.id.desc()))]
     alt_titles = [t.title for t in s.scalars(
