@@ -54,6 +54,12 @@ The app lives in the `dw_op` package. `dw_op.create_app()` builds it, and
 read from `config.py` in the repo root, or from the file named by the
 `DW_OP_CONFIG` environment variable.
 
+The database connection pool can be tuned in the config with `DB_POOL_SIZE`,
+`DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT` and `DB_POOL_RECYCLE`; `dw_op/db.py` has the
+defaults, used when they are not set. The `config.py` here reads them from
+`DW_OP_DB_POOL_SIZE` and so on. `DW_OP_DB_ECHO=1` logs every SQL statement the
+app runs, for debugging.
+
 ```shell
 pip install -r requirements-dev.txt
 pytest

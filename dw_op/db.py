@@ -16,8 +16,18 @@ from sqlalchemy import URL, bindparam, create_engine, event, text
 
 _engine_lock = threading.Lock()
 
+# Engine settings, used when the config does not set them.
+ENGINE_DEFAULTS = {
+    'DB_POOL_SIZE': 5,         # connections kept open
+    'DB_MAX_OVERFLOW': 10,     # extra connections allowed when all are busy
+    'DB_POOL_TIMEOUT': 30,     # seconds to wait for a free connection
+    'DB_POOL_RECYCLE': 3600,   # seconds before a connection is replaced
+    'DB_ECHO': False,          # log every SQL statement
+}
+
 
 def create_db_engine(config):
+    settings = {key: config.get(key, default) for key, default in ENGINE_DEFAULTS.items()}
     url = URL.create(
         'mysql+mysqlconnector',
         username=config['DB_USER'],
@@ -30,7 +40,11 @@ def create_db_engine(config):
         url,
         isolation_level='AUTOCOMMIT',  # as before: every statement commits
         pool_pre_ping=True,            # replace connections the server has closed
-        pool_recycle=3600,
+        pool_size=settings['DB_POOL_SIZE'],
+        max_overflow=settings['DB_MAX_OVERFLOW'],
+        pool_timeout=settings['DB_POOL_TIMEOUT'],
+        pool_recycle=settings['DB_POOL_RECYCLE'],
+        echo=settings['DB_ECHO'],
     )
     event.listen(engine, 'connect', _set_read_only)
     return engine
