@@ -70,6 +70,9 @@ DW_OP_TEST_DB_HOST=127.0.0.1 DW_OP_TEST_DB_PORT=3306 pytest tests/integration
 Each test runs in a transaction that is rolled back, so the database is left
 as it was.
 
+`tests/integration/test_query_counts.py` fixes how many SQL statements each page
+runs. If a change adds a query on purpose, update the number there.
+
 
 ## Local docker
 
