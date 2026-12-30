@@ -10,7 +10,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY viewer.py auth.py config.py get_armorial.py ./
+COPY viewer.py config.py get_armorial.py ./
+COPY dw_op/ dw_op/
 COPY templates/ templates/
 COPY static/ static/
 

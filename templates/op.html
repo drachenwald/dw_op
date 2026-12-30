@@ -45,7 +45,7 @@
 
         {% for r in group | sort(attribute='1') %}
 
-          <a href="{{ url_for('persona', name=r[0]) }}" class="list-group-item list-group-item-action">
+          <a href="{{ url_for('public.persona', name=r[0]) }}" class="list-group-item list-group-item-action">
             <div class="d-flex w-100 justify-content-between">
               <span>{{ r[0] }}</span>
               <small class="text-body-secondary">{{ r[1] }}</small>

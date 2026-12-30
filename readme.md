@@ -47,6 +47,18 @@ export FLASK_DEBUG=true
 flask run
 ```
 
+#### Code layout and tests
+
+The app lives in the `dw_op` package. `dw_op.create_app()` builds it, and
+`viewer.py` only calls that, so `viewer:app` stays the entry point. Config is
+read from `config.py` in the repo root, or from the file named by the
+`DW_OP_CONFIG` environment variable.
+
+```shell
+pip install -r requirements-dev.txt
+pytest
+```
+
 
 ## Local docker
 
